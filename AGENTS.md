@@ -1,0 +1,195 @@
+# AGENTS.md
+
+Guidance for AI coding agents and human contributors working on ReconForge.
+
+Read this file completely before changing the repository. When this file conflicts
+with a request, stop and ask for clarification.
+
+---
+
+## 1. What ReconForge is
+
+ReconForge is a free, open-source, Linux-first reconnaissance framework for
+**authorized** penetration testing, bug bounty programs, cybersecurity research,
+and isolated laboratory environments. It is written in Python 3.12+, exposes a
+Typer/Rich CLI, performs asynchronous network work with HTTPX and dnspython,
+stores results in SQLite, and generates JSON, Markdown, HTML, and CSV reports.
+
+**Non-goals (do not implement):** exploitation, credential attacks, password
+spraying, denial of service, persistence, evasion of law-enforcement detection,
+or any capability intended to harm systems without permission.
+
+---
+
+## 2. Non-negotiable rules
+
+1. **Authorization first.** Every active operation must pass scope validation
+   before a single packet is sent. Passive and active modes stay separated.
+2. **No paid requirements.** Core functionality must work with free and
+   open-source dependencies and public data sources. Optional API keys are
+   allowed only where a free tier exists, and must never be hardcoded.
+3. **No secrets in the repo.** Never commit tokens, credentials, API keys,
+   private hostnames, or customer data. Tests must use obvious fakes.
+4. **No destructive requests by default.** Default HTTP methods are `GET` and
+   `HEAD`. Anything state-changing must be opt-in, documented, and scoped.
+5. **Never claim untested functionality.** If you did not run it, say so.
+6. **Never create empty placeholder modules.** Directories and files exist only
+   when they contain real, tested behaviour.
+7. **Do not rewrite working code blindly.** Read the file, understand the
+   callers, then make the smallest coherent change.
+8. **Backwards compatibility matters** once a public interface ships. Add
+   deprecations before removals.
+9. **All modules return the standardized result envelope.** No ad-hoc dicts
+   across module boundaries.
+10. **Linux is the target platform.** Code may be developed on another OS, but
+    paths, signals, permissions, and subprocess behaviour must be POSIX-correct.
+
+---
+
+## 3. Phase workflow (mandatory)
+
+ReconForge is built incrementally. For every module or feature:
+
+1. Explain its purpose.
+2. Explain its architecture and where it fits.
+3. List required dependencies (and their licences).
+4. Define inputs and outputs (assets, findings, errors, metrics).
+5. Implement it.
+6. Write unit tests; add integration tests where a workflow is involved.
+7. Run the tests and the linters.
+8. Fix all failures.
+9. Update the relevant documentation (`docs/`, docstrings, README status).
+10. Leave the tree commit-ready with a clear summary of what changed.
+
+Do not start the next phase until the current phase's exit criteria in
+`docs/ROADMAP.md` are met.
+
+---
+
+## 4. Architecture rules
+
+- **Layout:** `src/` layout, package `reconforge`. No code at the repo root
+  except packaging and documentation files.
+- **Dependency direction:** `cli -> core -> modules -> (models, net, scope,
+  storage, integrations)`. Lower layers never import `cli`.
+- **Module contract:** every module subclasses `BaseModule` and declares
+  `name`, `slug`, `description`, `category`, `requires_authorization`,
+  `dependencies`, and a Dataclass config. `run(context) -> ModuleResult`.
+- **Persistence is the engine's job.** Modules return data; they may stream
+  assets through the context sink for long scans, but they never open SQLite
+  connections directly.
+- **Scope is a dependency, not a convention.** Network access goes through the
+  shared client/guard, which re-checks every request and every redirect hop.
+- **External tools are optional.** Detect them, degrade gracefully, invoke them
+  with argument arrays (never `shell=True`), enforce timeouts, and parse JSON
+  output where the tool provides it.
+- **Configuration precedence:** CLI flags > environment > workspace config >
+  user config > built-in defaults. Validate with explicit typed models and
+  actionable error messages.
+- **Async everywhere on the hot path.** Blocking work (SQLite, file IO) goes
+  through `asyncio.to_thread`. Never call `time.sleep` in async code.
+
+---
+
+## 5. Code style
+
+- Python 3.12+, PEP 8, 100-column lines, full type hints on public functions.
+- Async I/O; no thread pools unless wrapping blocking libraries.
+- Dataclasses with `slots=True` for models; `Enum` for closed sets.
+- Exceptions derive from `ReconForgeError`; raise specific subclasses and
+  include context in the message. Never swallow exceptions silently.
+- Logging via the project logger (`reconforge.*`), structured key/value extras.
+  Never log secrets, full response bodies, or authorization headers.
+- CLI output goes through Rich; machine-readable output goes to stdout only
+  when `--json` is requested, so pipes stay clean.
+- Docstrings: what and why, not restating the signature.
+- Imports sorted by Ruff (`I` rule); no wildcard imports.
+- No commented-out code, no debug prints, no dead code.
+
+---
+
+## 6. Testing rules
+
+- Framework: `pytest` (+ `pytest-asyncio`, `respx` for HTTP mocking).
+- Unit tests cover every core module and every module's normalization and
+  error handling. Target ≥ 85% line coverage for `core/`, `scope/`, `storage/`,
+  `config/`, and `reporting/`.
+- Unit tests must not touch the network. Freeze/mock all HTTP and DNS.
+- Integration tests use temporary SQLite databases and local fixtures only.
+- Network tests are marked `@pytest.mark.network` and are skipped by default.
+- Tests requiring a third-party binary are marked `@pytest.mark.external_tool`
+  and skip cleanly when the binary is absent.
+- Never weaken assertion quality just to raise coverage.
+- Reproduce every bug in a failing test before fixing it.
+
+Commands:
+
+```bash
+ruff check .
+ruff format --check .
+mypy src
+pytest -q
+pytest -m "not network and not external_tool" -q
+```
+
+---
+
+## 7. Security rules for contributors
+
+- Treat every response, certificate, HTML page, tool output, and config value as
+  untrusted input. Bound sizes, validate types, never `eval`.
+- Never interpolate untrusted data into shell strings. Use `create_subprocess_exec`.
+- Enforce timeouts on all network calls and subprocesses; support cancellation.
+- Default-deny active operations outside scope, including redirect targets and
+  DNS answers that resolve into private or link-local ranges.
+- Do not add telemetry, analytics, or phone-home behaviour.
+- Report security issues privately as described in `docs/SECURITY.md`.
+
+---
+
+## 8. Repository conventions
+
+- Branch names: `feat/<scope>`, `fix/<scope>`, `docs/<scope>`, `chore/<scope>`.
+- Commit messages: Conventional Commits (`feat(scope): ...`, `fix(cli): ...`).
+- One logical change per commit; tests and docs travel with the code.
+- Keep `README.md` status accurate. If a feature is not implemented, it is
+  listed as planned, not as available.
+- Update `docs/THIRD_PARTY.md` whenever a dependency is added or removed.
+- Update `docs/ROADMAP.md` when a phase completes or scope changes.
+
+---
+
+## 9. Definition of done
+
+A change is done only when all of the following are true:
+
+- [ ] Behaviour is implemented and documented.
+- [ ] Type hints are complete; `mypy` is clean.
+- [ ] `ruff check` and `ruff format --check` pass.
+- [ ] New code has unit tests; workflows have integration tests.
+- [ ] Tests pass locally (state the Python version and OS used).
+- [ ] Scope, authorization, and audit implications were considered.
+- [ ] No secrets, placeholder modules, or untested claims were added.
+- [ ] `README.md` and `docs/` reflect reality.
+
+---
+
+## 10. Current state
+
+- **Phase 0 (complete):** documentation, licence, packaging metadata, repository
+  configuration, architecture and roadmap.
+- **Phase 1 (complete):** core package skeleton, error taxonomy, logging,
+  configuration loader, scope matcher/resolver/guard, HTTP/DNS layer, domain
+  models, module registry, CLI shell (`doctor`, `version`, `config`), and their
+  tests. Verified on WSL Ubuntu with Python 3.12.16.
+- **Phase 2 (core complete):** SQLite storage with forward-only migrations,
+  records/repositories, workspace service and CLI, profile planning with hard
+  caps, bounded scheduler, resumable scan engine, audit trail, and tests.
+  Verified on WSL Ubuntu with Python 3.12.16. The CLI `scan` command, POSIX
+  signal wiring, and `workspace export` are deferred to Phase 3 alongside the
+  first runnable modules.
+- **Phase 3 (next, awaiting approval):** passive reconnaissance modules.
+- No scanning modules exist yet. Do not claim otherwise.
+
+See `docs/ROADMAP.md` for the full sequence and `docs/ARCHITECTURE.md` for the
+design the implementation must follow.

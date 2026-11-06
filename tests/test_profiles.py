@@ -1,0 +1,255 @@
+"""Profile parsing, hard caps, and module-plan construction."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+import pytest
+
+from reconforge.core.errors import ProfileError
+from reconforge.core.profiles import (
+    BUILTIN_PROFILES,
+    HARD_LIMITS,
+    Profile,
+    ProfileLimits,
+    build_plan,
+    load_profile_file,
+    resolve_profile,
+)
+from reconforge.core.registry import ModuleRegistry
+from reconforge.models.enums import ModuleCategory, ModuleStatus
+from reconforge.modules.base import BaseModule
+
+
+@dataclass
+class DummyConfig:
+    timeout_s: int = 5
+    label: str = "default"
+
+
+class PassiveModule(BaseModule[DummyConfig]):
+    name = "Passive DNS"
+    slug = "passive.dns"
+    description = "Fake passive DNS module."
+    category = ModuleCategory.PASSIVE
+    config_type = DummyConfig
+    requires_network = True
+
+    async def run(self, ctx, config):  # type: ignore[no-untyped-def]
+        raise NotImplementedError
+
+
+class OsintModule(BaseModule[DummyConfig]):
+    name = "OSINT Search"
+    slug = "osint.search"
+    description = "Fake OSINT module."
+    category = ModuleCategory.OSINT
+    config_type = DummyConfig
+    requires_network = False
+
+    async def run(self, ctx, config):  # type: ignore[no-untyped-def]
+        raise NotImplementedError
+
+
+class ActiveModule(BaseModule[DummyConfig]):
+    name = "HTTP Probe"
+    slug = "active.probe"
+    description = "Fake active module."
+    category = ModuleCategory.ACTIVE
+    config_type = DummyConfig
+    requires_network = True
+    requires_authorization = True
+
+    async def run(self, ctx, config):  # type: ignore[no-untyped-def]
+        raise NotImplementedError
+
+
+class FuzzModule(BaseModule[DummyConfig]):
+    name = "Content Discovery"
+    slug = "fuzz.content"
+    description = "Fake fuzz module."
+    category = ModuleCategory.FUZZ
+    config_type = DummyConfig
+    requires_network = True
+
+    async def run(self, ctx, config):  # type: ignore[no-untyped-def]
+        raise NotImplementedError
+
+
+def _registry() -> ModuleRegistry:
+    return ModuleRegistry([ActiveModule, FuzzModule, OsintModule, PassiveModule])
+
+
+def test_builtin_profiles_exist_and_respect_hard_caps() -> None:
+    assert set(BUILTIN_PROFILES) == {"passive", "safe", "standard", "deep"}
+    for profile in BUILTIN_PROFILES.values():
+        assert profile.limits.max_concurrency <= HARD_LIMITS.max_concurrency
+        assert profile.limits.global_rps <= HARD_LIMITS.global_rps
+    assert BUILTIN_PROFILES["passive"].requires_authorization is False
+    assert BUILTIN_PROFILES["deep"].requires_authorization is True
+
+
+def test_custom_profile_extends_builtin_and_tightens_limits() -> None:
+    profile = Profile.from_mapping(
+        {
+            "version": 1,
+            "name": "lab-quiet",
+            "description": "A quieter safe profile.",
+            "extends": "safe",
+            "limits": {"global_rps": 1.0, "max_concurrency": 2},
+            "options": {"passive.dns": {"timeout_s": 10}},
+        }
+    )
+
+    assert profile.name == "lab-quiet"
+    assert profile.categories == BUILTIN_PROFILES["safe"].categories
+    assert profile.limits.global_rps == 1.0
+    assert profile.limits.max_concurrency == 2
+    assert profile.limits.per_host_rps == BUILTIN_PROFILES["safe"].limits.per_host_rps
+    assert profile.options["passive.dns"]["timeout_s"] == 10
+
+
+def test_custom_profile_cannot_exceed_hard_caps() -> None:
+    with pytest.raises(ProfileError, match="above the hard cap"):
+        Profile.from_mapping(
+            {
+                "version": 1,
+                "name": "too-fast",
+                "description": "Too fast.",
+                "categories": ["passive"],
+                "limits": {"global_rps": HARD_LIMITS.global_rps + 1},
+            }
+        )
+
+
+def test_custom_profile_rejects_unknown_keys_and_bad_extends() -> None:
+    with pytest.raises(ProfileError, match="unknown profile key"):
+        Profile.from_mapping({"version": 1, "name": "bad", "description": "Bad.", "surprise": True})
+
+    with pytest.raises(ProfileError, match="unknown built-in"):
+        Profile.from_mapping(
+            {
+                "version": 1,
+                "name": "bad",
+                "description": "Bad.",
+                "extends": "missing",
+            }
+        )
+
+
+def test_profile_requires_name_and_description() -> None:
+    with pytest.raises(ProfileError, match="name is required"):
+        Profile.from_mapping({"version": 1, "description": "No name."})
+    with pytest.raises(ProfileError, match="must have a description"):
+        Profile.from_mapping({"version": 1, "name": "quiet"})
+
+
+def test_load_profile_file(tmp_path: Path) -> None:
+    path = tmp_path / "lab.yml"
+    path.write_text(
+        "version: 1\n"
+        "name: lab\n"
+        "description: Lab profile.\n"
+        "categories: [passive, osint]\n"
+        "limits:\n"
+        "  module_timeout_s: 30\n",
+        encoding="utf-8",
+    )
+
+    profile = load_profile_file(path)
+    assert profile.name == "lab"
+    assert profile.categories == (ModuleCategory.PASSIVE, ModuleCategory.OSINT)
+    assert profile.limits.module_timeout_s == 30
+    assert resolve_profile(str(path)) == profile
+
+
+def test_resolve_profile_rejects_unknown_name() -> None:
+    with pytest.raises(ProfileError, match="unknown profile"):
+        resolve_profile("does-not-exist")
+
+
+def test_build_plan_orders_by_category_then_slug_and_builds_configs() -> None:
+    profile = Profile.from_mapping(
+        {
+            "version": 1,
+            "name": "ordered",
+            "description": "Ordered plan.",
+            "categories": ["active", "passive", "osint"],
+            "options": {"active.probe": {"label": "from-profile"}},
+        }
+    )
+
+    plan = build_plan(
+        _registry(),
+        profile,
+        options={"active.probe": {"timeout_s": 12}},
+    )
+
+    assert [module.slug for module in plan.modules] == [
+        "passive.dns",
+        "osint.search",
+        "active.probe",
+    ]
+    assert plan.requires_authorization is True
+    active = plan.modules[-1]
+    assert active.config.label == "from-profile"
+    assert active.config.timeout_s == 12
+    assert active.timeout_s == profile.limits.module_timeout_s
+
+
+def test_build_plan_rejects_unknown_module_and_option() -> None:
+    unknown_module = Profile.from_mapping(
+        {
+            "version": 1,
+            "name": "unknown",
+            "description": "Unknown module.",
+            "modules": ["passive.missing"],
+        }
+    )
+    with pytest.raises(ProfileError, match="unknown module"):
+        build_plan(_registry(), unknown_module)
+
+    bad_option = Profile.from_mapping(
+        {
+            "version": 1,
+            "name": "bad-option",
+            "description": "Bad option.",
+            "modules": ["passive.dns"],
+            "options": {"passive.dns": {"nope": 1}},
+        }
+    )
+    with pytest.raises(ProfileError, match="unknown option"):
+        build_plan(_registry(), bad_option)
+
+
+def test_build_plan_offline_filters_network_modules() -> None:
+    profile = Profile.from_mapping(
+        {
+            "version": 1,
+            "name": "offline",
+            "description": "Offline plan.",
+            "categories": ["passive", "osint"],
+        }
+    )
+
+    plan = build_plan(_registry(), profile, offline=True)
+    assert [module.slug for module in plan.modules] == ["osint.search"]
+
+    only_network = Profile.from_mapping(
+        {
+            "version": 1,
+            "name": "network-only",
+            "description": "Network only.",
+            "categories": ["active"],
+        }
+    )
+    with pytest.raises(ProfileError, match="selects no runnable modules"):
+        build_plan(_registry(), only_network, offline=True)
+
+
+def test_profile_digest_is_stable() -> None:
+    profile = BUILTIN_PROFILES["safe"]
+    assert profile.digest == Profile.from_dict(profile.to_dict()).digest
+    assert ProfileLimits().to_dict()["max_concurrency"] == 8
+    assert ModuleStatus.OK.value == "ok"

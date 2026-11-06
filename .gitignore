@@ -1,0 +1,90 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+*.egg
+.eggs/
+pip-wheel-metadata/
+share/python-wheels/
+MANIFEST
+
+# ---- Virtual environments ----
+.venv/
+.venv-win/
+.venv-*/
+venv/
+env/
+ENV/
+
+# ---- Tooling caches ----
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.dmypy.json
+dmypy.json
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.tox/
+.nox/
+
+# ---- Packaging / build artifacts ----
+*.whl
+*.tar.gz
+src/*.egg-info/
+
+# ---- ReconForge runtime data ----
+# Never commit scan output, workspaces, databases, caches, or logs.
+reconforge.db
+reconforge.db-*
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
+.reconforge/
+workspaces/
+reports/
+artifacts/
+screenshots/
+logs/
+*.jsonl
+
+# ---- Secrets and local configuration ----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+secrets.yml
+secrets.yaml
+config.local.yml
+scope.local.yml
+api-keys.yml
+credentials.json
+
+# ---- Editors and IDEs ----
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.project
+.settings/
+*.sublime-workspace
+
+# ---- Operating system ----
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- Local scratch ----
+tmp/
+temp/
+scratch/

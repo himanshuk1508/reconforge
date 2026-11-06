@@ -1,0 +1,45 @@
+"""Per-run execution context handed to every module."""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from typing import Protocol
+
+from reconforge.config.schema import AppConfig
+from reconforge.core.cancellation import CancellationToken
+from reconforge.models.assets import Asset
+from reconforge.models.findings import Finding
+from reconforge.net.client import ScopedHttpClient
+from reconforge.scope.guard import ScopeGuard
+from reconforge.scope.resolver import AddressResolver
+
+
+class ResultSink(Protocol):
+    """Streaming persistence interface for long-running modules."""
+
+    def emit_asset(self, asset: Asset) -> None: ...
+
+    def emit_finding(self, finding: Finding) -> None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class ExecutionContext:
+    """Immutable bundle of services available during one scan."""
+
+    config: AppConfig
+    scope: ScopeGuard
+    http: ScopedHttpClient
+    resolver: AddressResolver
+    cancel: CancellationToken
+    logger: logging.Logger
+    sink: ResultSink | None = None
+    workspace: str | None = None
+    scan_id: str | None = None
+
+    @property
+    def offline(self) -> bool:
+        return self.config.offline
+
+    def check_cancelled(self) -> None:
+        self.cancel.raise_if_cancelled()

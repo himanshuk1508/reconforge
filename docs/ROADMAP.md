@@ -1,0 +1,338 @@
+# ReconForge Roadmap
+
+This roadmap is sequential. Each phase ends with a working, tested, documented
+increment. No phase starts before the previous phase's exit criteria are met.
+Timelines are intentionally omitted; quality gates matter more than dates.
+
+Legend: `[x]` complete, `[ ]` planned.
+
+---
+
+## Phase 0 — Foundation and design (complete)
+
+**Goal:** establish the repository, licence, packaging, and the design contract.
+
+Deliverables:
+
+- [x] `AGENTS.md` — contributor and AI-agent rules
+- [x] `README.md` — scope, status, target interface, legal notice
+- [x] `LICENSE` — Apache-2.0
+- [x] `pyproject.toml` — packaging, dependencies, Ruff, mypy, pytest, coverage
+- [x] `.gitignore` — Python, runtime data, secrets, editor noise
+- [x] `docs/ARCHITECTURE.md` — components, contracts, schema, scope model, ADRs
+- [x] `docs/ROADMAP.md` — this plan
+- [x] `docs/SECURITY.md` — threat model and security policy
+- [x] `docs/THIRD_PARTY.md` — dependency licences
+- [x] Proposed folder structure (documented, not created empty)
+
+**Exit criteria:** documents reviewed and approved; no application code claimed.
+
+**Status:** complete. Approved to begin Phase 1.
+
+---
+
+## Phase 1 — Core foundations and CLI shell (complete)
+
+**Goal:** a runnable, useful skeleton with real safety primitives.
+
+Deliverables:
+
+- [x] Package skeleton with `__version__`, `py.typed`, and the console entry point.
+- [x] Error taxonomy (`core/errors.py`) and structured logging configuration.
+- [x] Configuration system: typed dataclasses, YAML loading, env overrides, path
+  resolution (XDG), secret redaction, validation with actionable messages.
+- [x] Scope engine: domain/IP/CIDR/port/method matching, exclusions, private-range
+  policy, compiled digest, authorization requirement model.
+- [x] DNS resolver wrapper with timeouts, caching, and address validation.
+- [x] HTTP layer: shared client factory, response size caps, retry policy, global
+  and per-host token buckets.
+- [x] Domain models: assets, findings, result envelope, enums, normalization.
+- [x] CLI shell: `version`, `doctor`, `config show|validate|paths`, global options
+  (`--config`, `--json`, `--verbose`, `--debug`, `--offline`).
+- [x] `reconforge doctor` reports Python version, config validity, data directory
+  permissions, DNS reachability (opt-in), and optional tool availability.
+
+Tests:
+
+- [x] Unit tests for config precedence, path resolution, secret redaction.
+- [x] Table-driven scope tests: suffix boundaries, IDNA, CIDR edges, deny-wins,
+  reserved ranges, method/port intersection.
+- [x] Rate-limiter timing tests with a fake clock.
+- [x] DNS validation tests with a fake resolver.
+- [x] CLI tests with `CliRunner`: exit codes, `--json` stdout cleanliness,
+  authorization gate.
+
+**Exit criteria:** `pip install -e .` works; `reconforge version` and
+`reconforge doctor` run on Linux; `ruff`, `mypy`, and `pytest` pass; ≥ 85%
+coverage on core/config/scope/net-adjacent logic; no network in unit tests.
+
+**Status:** complete. Verified on WSL Ubuntu with Python 3.12.16; 258 tests pass,
+coverage is 96% overall, and source passes Ruff, `ruff format --check`, and
+strict mypy. `--workspace` moves to Phase 2 because workspaces are a storage
+feature.
+
+Note: local development started on Windows/Python 3.11 in Phase 0; Phase 1
+verification ran on Linux with Python 3.12.
+
+---
+
+## Phase 2 — Storage, workspaces, and scan lifecycle (complete for the core layer)
+
+**Goal:** durable, resumable scans with an audit trail.
+
+Deliverables:
+
+- [x] SQLite database bootstrap: WAL, foreign keys, busy timeout, `0600` mode.
+- [x] Versioned migrations (`0001_init.sql`) and a small repository layer for
+  workspaces, scans, module runs, assets, findings, observations, cache, and
+  audit.
+- [x] Upsert and deduplication semantics with stable normalized keys.
+- [x] Workspace commands: `create`, `list`, `show`, `current`, `use`, `update`,
+  `remove`; `workspace.yml` and `scope.yml` files under the data directory.
+- [x] Scan lifecycle in the engine: plan → execute → checkpoint → resume →
+  finalize, including partial/failed/cancelled outcomes.
+- [x] Scheduler: bounded concurrency, transient retry policy, per-module timeout,
+  cooperative cancellation, scope errors never retried.
+- [x] Profiles as data; built-in `passive`/`safe`/`standard`/`deep` profiles and
+  custom profiles validated against hard safety caps.
+- [x] Audit log table plus append-only JSONL, with redaction; authorization and
+  denial records.
+- [x] Checkpoint round-trip and resume that skips completed modules.
+- [x] Workspace-aware configuration layer and global `--workspace` flag.
+- [x] Fake modules used only in tests to prove the lifecycle.
+
+Tests:
+
+- [x] Migration from an empty database and rejection of a newer schema.
+- [x] Deduplication/idempotency under repeated inserts.
+- [x] Checkpoint resume skips completed modules and preserves partial state.
+- [x] Cancellation persists a cancelled scan and leaves a consistent database.
+- [x] Scope denial is never retried.
+- [x] Integration: workspace create → fake scan → assets persisted → resume.
+- [x] CLI workspace tests (JSON/text output, errors, config merge).
+
+**Exit criteria:** a resumed scan produces the same final asset set as an
+uninterrupted run; the audit log contains authorization and denial records; all
+quality gates pass.
+
+**Status:** complete for storage, workspaces, profiles, scheduler, and engine.
+Verified on WSL Ubuntu with Python 3.12.16. The CLI `scan` command, POSIX signal
+handler, and `workspace export` arrive with the first runnable reconnaissance
+modules (Phase 3) so they are not shipped as untested surface. OS signal handling
+is not implemented yet; cancellation is exercised through `CancellationToken`.
+
+---
+
+## Phase 3 — Passive reconnaissance (next)
+
+**Goal:** useful results with zero active contact with the target.
+
+Modules, one commit-sized increment each:
+
+- RDAP/WHOIS (registry bootstrap, free, no key).
+- DNS enumeration (A, AAAA, MX, NS, TXT, SOA, CNAME, CAA).
+- Reverse DNS and PTR correlation.
+- ASN and netblock lookup from public sources.
+- IP intelligence (geolocation/ASN from free endpoints, clearly attributed).
+- Certificate Transparency (crt.sh or equivalent free source, paginated).
+- Wayback Machine CDX and historical URL discovery.
+- Public email discovery (MX-derived, public web indicators; no guessing or
+  verification probes).
+- DNSSEC posture.
+- SPF, DKIM, DMARC record analysis.
+- Public technology intelligence (headers, public data only).
+
+Requirements:
+
+- Per-provider adapters with quotas, TTL caching, timeouts, and schema-validated
+  responses.
+- Every module reports partial results when a provider rate-limits.
+- Out-of-scope assets are stored but never queued.
+- Frozen fixtures for every parser; no live calls in unit tests.
+
+**Exit criteria:** passive suite works with no API keys; each module has unit
+tests and fixture coverage; documentation lists data sources, quotas, and
+privacy implications.
+
+---
+
+## Phase 4 — Subdomain enumeration
+
+**Goal:** reliable, bounded subdomain discovery and validation.
+
+Deliverables:
+
+- Passive aggregation across free sources plus ReconForge's passive modules.
+- DNS brute force with bundled small wordlist and optional user wordlist,
+  sharded and resumable.
+- Permutation generation with configurable depth and alteration rules.
+- Recursive enumeration with strict depth and result caps.
+- Wildcard DNS detection and filtering (multiple probe labels, varying responses).
+- DNS validation: A/AAAA/CNAME resolution, deduplication, scope tagging.
+- Optional HTTP alive check via the shared client (scope-validated).
+- Deterministic merge and confidence scoring.
+
+**Exit criteria:** wildcard domains do not poison results; brute force respects
+rate limits and cancels cleanly; integration test covers discovery → validation
+→ storage.
+
+---
+
+## Phase 5 — Active reconnaissance
+
+**Goal:** safe, native active checks with explicit authorization.
+
+Deliverables:
+
+- TCP connect port scanner (asyncio, bounded, configurable port sets, no raw
+  sockets, no SYN scanning).
+- Service detection via banner/TLS/HTTP heuristics (no intrusive probes).
+- HTTP probing: status, title, redirect chain (scope-checked), response hashes.
+- TLS analysis: certificate chain, SANs, expiry, protocol/cipher summary.
+- Web crawler: bounded depth/pages, robots/sitemap awareness, same-scope only.
+- HTTP method checks limited to scope-allowed methods; `OPTIONS` where safe.
+- Security header analysis.
+- Technology fingerprinting (headers, HTML, well-known paths).
+- Screenshot collection via optional Playwright, scope-guarded, hard timeouts.
+- Authorization confirmation mandatory for every command in this phase.
+
+**Exit criteria:** scope guard proves that out-of-scope redirects and
+hostnames cannot be contacted; scanner is rate-limited and cancellable;
+integration test uses a local fixture server; no exploitation logic exists.
+
+---
+
+## Phase 6 — Fuzzing and content discovery
+
+**Goal:** repeatable discovery with low false positives.
+
+Deliverables:
+
+- Directory and file discovery with configurable wordlists and extensions.
+- Backup-file discovery with bounded candidate generation.
+- Parameter discovery on existing endpoints (GET-only by default).
+- Virtual host discovery via Host header against authorized IPs.
+- API discovery and Swagger/OpenAPI document detection and parsing.
+- GraphQL endpoint detection and safe introspection (opt-in).
+- JavaScript endpoint extraction (static analysis only).
+- Recursive discovery with depth/page caps.
+- Response comparison: baseline calibration, status/size/word/simhash-style
+  filtering, soft-404 detection, per-host calibration.
+
+**Exit criteria:** soft-404 handling produces low false positives on a fixture
+server; hard caps prevent runaway recursion; scope checks cover vhost hostnames
+and discovered URLs.
+
+---
+
+## Phase 7 — OSINT and vulnerability intelligence
+
+**Goal:** contextual intelligence without exploitation.
+
+Deliverables:
+
+- GitHub public intelligence via free API (rate-limited, optional token).
+- Public document metadata extraction (PDF/Office where feasible; no downloads
+  beyond size caps).
+- Domain, email, and company intelligence from public sources.
+- Historical asset discovery (CT + Wayback + passive DNS cache).
+- Public cloud exposure indicators (bucket/domain naming patterns, opt-in,
+  read-only metadata only).
+- Nuclei integration: run user-supplied templates against authorized targets,
+  parse JSONL, never auto-exploit; template source and digest logged.
+- CVE lookup via a free source (NVD API or equivalent) with caching.
+- Correlation of technologies/versions with known exposures, clearly marked as
+  potential and confidence-scored.
+- Configuration analysis findings (missing headers, weak TLS, exposed files).
+
+**Exit criteria:** no exploit execution; CVE results cite sources and are
+confidence-scored; all external calls are rate-limited and cached.
+
+---
+
+## Phase 8 — Reporting and comparison
+
+**Goal:** professional deliverables from stored data.
+
+Deliverables:
+
+- Report document builder with a versioned JSON schema.
+- JSON, Markdown, HTML (Jinja2, self-contained, autoescaped), CSV renderers.
+- Report sections: scope/authorization, methodology, assets, findings by
+  severity, limitations, tool versions, appendix.
+- Scan comparison: new/resolved/persistent assets and findings between scans.
+- Redaction pass for secrets and sensitive query parameters.
+- CSV formula-injection guard.
+- Retention and cleanup command with explicit confirmation.
+- Performance work: indexes, pagination, large-workspace rendering.
+
+**Exit criteria:** golden-file tests for every renderer; HTML passes a basic
+XSS/fixture test; comparison output is deterministic.
+
+---
+
+## Phase 9 — Integrations, plugins, and hardening
+
+**Goal:** interoperability without compromising safety.
+
+Deliverables:
+
+- `integrations.tools` runner: detection, version probes, timeouts, process
+  groups, bounded output, structured parsers.
+- Adapters for Subfinder, Amass, HTTPX, Nmap, Naabu, FFUF, Nuclei.
+- `reconforge doctor --tools` capability matrix.
+- Plugin manifest, entry-point discovery, digest allowlisting, API-version
+  checks, clear refusal messages.
+- Contract tests for every module and plugin.
+- Fuzz/robustness tests for parsers and scope matching.
+- Packaging polish: man page, shell completions, distro install notes.
+
+**Exit criteria:** missing tools degrade gracefully; fake-binary tests prove
+timeouts and cancellation; untrusted plugins do not load without explicit trust.
+
+---
+
+## Phase 10 — Release 1.0
+
+**Goal:** stable, documented, installable release.
+
+Deliverables:
+
+- Freeze public CLI and module API; write migration notes for any changes.
+- Complete `docs/CLI.md`, `docs/CONFIGURATION.md`, `docs/MODULES.md`,
+  `docs/PLUGINS.md`, and a worked lab walkthrough.
+- Linux installation verification on Kali, Ubuntu, Debian, and Parrot (clean
+  venv and pipx).
+- Security review of scope enforcement, subprocess handling, and report output.
+- Performance benchmarks on representative workspaces.
+- SBOM, checksums, signed tag, changelog, contribution guide.
+- Issue templates and a private security-reporting channel.
+
+**Exit criteria:** all tests green on supported distributions; no known
+high-severity security defects; documented scope semantics match behaviour;
+release checklist signed off.
+
+---
+
+## Deferred / explicitly out of scope
+
+- Exploitation, credential attacks, password spraying, session hijacking.
+- Evasion, stealth, or detection bypass.
+- Distributed scanning and cloud orchestration.
+- Mandatory paid APIs or proprietary components.
+- Windows support for 1.x.
+- PDF reporting before 1.0 (optional extra afterwards).
+
+---
+
+## Risks and mitigations
+
+| Risk | Mitigation |
+| --- | --- |
+| Free providers change or rate-limit APIs | Adapter isolation, caching, partial results, documented quotas, multiple sources per capability |
+| Scope bypass through redirects or DNS rebinding | Manual redirect validation, pinned resolved addresses, fail-closed behaviour, dedicated tests |
+| False positives in fuzzing | Baseline calibration, soft-404 detection, confidence scoring, response comparison |
+| External tool output changes | Version probes, tolerant parsers, count malformed lines, never fatal by default |
+| Dependency/licence drift | Pinned ranges, `docs/THIRD_PARTY.md`, permissive-only policy for core |
+| Long scans exhaust resources | Bounded queues, caps, checkpoints, cancellation, conservative profiles |
+| Plugin supply-chain risk | Disabled by default, digest allowlist, no auto-install, audit logging |

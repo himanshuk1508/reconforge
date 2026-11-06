@@ -1,0 +1,235 @@
+# ReconForge
+
+**Authorized reconnaissance, forged into a repeatable workflow.**
+
+ReconForge is a modular, asynchronous, command-line reconnaissance framework for
+Linux. It is built for authorized penetration tests, bug bounty programs,
+security research, and controlled lab environments — bringing passive and active
+reconnaissance, subdomain enumeration, OSINT, content discovery, and reporting
+into a single extensible tool with explicit scope enforcement.
+
+ReconForge is free and open source. It requires no paid subscriptions, no cloud
+account, and no proprietary services. Optional integrations with well-known
+reconnaissance tools are supported but never mandatory.
+
+> **Project status: Phase 2 — storage, workspaces, and scan lifecycle core.**
+> Phase 1 delivered configuration, logging, scope enforcement, the shared
+> HTTP/DNS layer, domain models, and the `version`, `doctor`, and `config`
+> commands. Phase 2 adds SQLite storage with migrations, workspaces, profile
+> planning, the scheduler, the resumable scan engine, and the `workspace`
+> command group. No reconnaissance modules or `scan` command exist yet; see
+> [docs/ROADMAP.md](docs/ROADMAP.md) for the next phase.
+
+## What works today
+
+```bash
+reconforge --help
+reconforge version
+reconforge doctor
+reconforge config validate
+reconforge config paths
+reconforge --json config show
+reconforge workspace create "Acme Lab" --scope scope.yml
+reconforge workspace list
+reconforge workspace show acme-lab
+reconforge workspace use acme-lab
+reconforge workspace update acme-lab --scope new-scope.yml
+reconforge workspace remove acme-lab
+```
+
+The current CLI exposes environment/configuration inspection and workspace
+lifecycle commands. Scan commands remain planned and are not advertised as
+available.
+
+---
+
+## Legal and ethical use
+
+ReconForge is intended **only** for systems you own or have explicit, written
+authorization to test. Using reconnaissance tools against third-party systems
+without permission may be illegal in your jurisdiction and is contrary to the
+project's purpose.
+
+By using this software you agree that:
+
+- You are responsible for confirming authorization and for complying with the
+  law, your employer's policies, and the target program's rules.
+- Scope enforcement in the tool is a safety aid, **not** a substitute for
+  authorization, contracts, or judgement.
+- The maintainers accept no liability for misuse or damage.
+
+See [docs/SECURITY.md](docs/SECURITY.md) for the full security model.
+
+---
+
+## Why ReconForge
+
+- **Native first.** Passive DNS, RDAP, certificate transparency, HTTP probing,
+  TLS inspection, crawling, and discovery work without external binaries.
+- **Scope is enforced, not implied.** Every active request and every redirect
+  hop is validated against an immutable scope object. Discovered assets never
+  expand the authorized scope automatically.
+- **Resumable by design.** Scans, assets, and module state are persisted in
+  SQLite, so interrupted work can continue instead of starting over.
+- **One result contract.** Every module returns the same structured envelope,
+  which makes storage, deduplication, reporting, and plugins predictable.
+- **Conservative defaults.** Low request rates, bounded concurrency, explicit
+  authorization confirmation, and an audit trail.
+- **Truly free.** Open-source dependencies, public data sources, optional
+  free-tier API keys only.
+
+---
+
+## Planned capabilities
+
+| Area | Capabilities | Status |
+| --- | --- | --- |
+| Foundation | config, logging, scope engine, HTTP/DNS layer, module contract, CLI shell | Phase 1 complete |
+| Storage and lifecycle | SQLite migrations, workspaces, profiles, scheduler, resumable engine, audit trail | Phase 2 core complete; CLI `scan` wiring waits for modules |
+| Passive recon | RDAP/WHOIS, DNS enumeration, reverse DNS, ASN, IP intel, certificate transparency, Wayback/historical URLs, email discovery, DNSSEC, SPF/DKIM/DMARC | Planned (Phase 3) |
+| Subdomains | passive sources, DNS brute force, permutations, recursion, wildcard detection, validation, alive checks | Planned (Phase 4) |
+| Active recon | TCP connect scanning, service detection, HTTP probing, TLS analysis, crawling, screenshots, methods, headers, technology fingerprinting | Planned (Phase 5) |
+| Fuzzing | directories, files, extensions, backups, parameters, virtual hosts, APIs, Swagger/OpenAPI, GraphQL, JavaScript endpoints, recursive discovery | Planned (Phase 6) |
+| OSINT | GitHub public data, document metadata, domain/email/company intelligence, historical assets, cloud exposure indicators | Planned (Phase 7) |
+| Vulnerability intel | Nuclei integration, CVE lookup, exposure correlation, configuration analysis | Planned (Phase 7) |
+| Reporting | JSON, Markdown, HTML, CSV; scan comparison | Planned (Phase 8) |
+| Integrations | Subfinder, Amass, HTTPX, Nmap, Naabu, FFUF, Nuclei | Planned (Phase 9) |
+| Plugins | versioned module manifest, entry-point discovery, explicit trust | Planned (Phase 9) |
+
+The foundation row is implemented. Every other row above remains planned and is
+not a feature claim.
+
+---
+
+## Command interface
+
+Available now:
+
+```text
+reconforge config     Inspect and validate configuration
+reconforge doctor     Check dependencies, tools, connectivity, and config
+reconforge version    Print version and build information
+reconforge workspace  Create, list, inspect, select, update, and remove workspaces
+```
+
+The remaining command surface is the design contract for later phases and is
+shown for review, not as a claim:
+
+```text
+reconforge scan       Run a profile across multiple phases
+reconforge passive    Passive reconnaissance only
+reconforge active     Active reconnaissance (requires authorized scope)
+reconforge subdomains Subdomain enumeration
+reconforge osint      Open-source intelligence
+reconforge fuzz       Content, parameter, and API discovery
+reconforge report     Render and compare reports
+```
+
+Example of the intended scanning workflow (the workspace step works today):
+
+```bash
+reconforge workspace create acme --scope scope.yml --authorization-ref TICKET-42
+reconforge passive   --workspace acme --domain acme.example   # planned
+reconforge subdomains --workspace acme --domain acme.example --bruteforce  # planned
+reconforge active    --workspace acme --authorized            # planned
+reconforge report    --workspace acme --format html --output report.html  # planned
+```
+
+---
+
+## Architecture at a glance
+
+```text
+CLI (Typer + Rich)
+   |
+Core engine (scheduler, profiles, cancellation, checkpoints)
+   |
+Module manager / registry  -->  BaseModule implementations
+   |                                  (passive, active, subdomains, osint, fuzz)
+Scope guard  <-->  Network layer (HTTPX, dnspython, rate limiter)
+   |                       |
+   |                       +--> optional external tools (subprocess)
+   |
+Storage (SQLite)  -->  Reporting (JSON / Markdown / HTML / CSV)
+```
+
+Design details, the module contract, the result envelope, the storage schema, and
+scope semantics are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+---
+
+## Installation
+
+Target platforms: Kali Linux, Ubuntu, Debian, Parrot OS, and compatible
+distributions with Python 3.12+.
+
+The console entry point is available after installation. A source checkout can
+be installed in editable mode:
+
+```bash
+git clone <repository-url> reconforge
+cd reconforge
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+reconforge --help
+```
+
+Optional extras (planned):
+
+```bash
+pip install -e ".[browser]"   # Playwright-based screenshots
+playwright install chromium
+```
+
+---
+
+## Documentation
+
+| Document | Purpose |
+| --- | --- |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System design, contracts, schema, design decisions |
+| [docs/CLI.md](docs/CLI.md) | Implemented commands, options, and exit codes |
+| [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | Configuration schema, environment variables, paths, scope policy |
+| [docs/WORKSPACES.md](docs/WORKSPACES.md) | Workspace lifecycle, files, selection, and scope updates |
+| [docs/STORAGE.md](docs/STORAGE.md) | SQLite schema, migrations, deduplication, checkpoints, audit |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Phased delivery plan and exit criteria |
+| [docs/SECURITY.md](docs/SECURITY.md) | Threat model, scope enforcement, reporting policy |
+| [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md) | Dependency licences and third-party tool notes |
+| [AGENTS.md](AGENTS.md) | Contributor and AI-agent working rules |
+
+---
+
+## Development
+
+```bash
+ruff check .
+ruff format --check .
+mypy src
+pytest -q
+```
+
+Quality gates: type hints, enforced linting, unit tests for every core module,
+integration tests for important workflows, and mocked external APIs. Network
+tests are opt-in.
+
+---
+
+## Contributing
+
+Contributions are welcome. Please read
+[AGENTS.md](AGENTS.md) and [docs/SECURITY.md](docs/SECURITY.md) first. Every pull
+request must include tests and documentation, and must not include exploitation
+or credential-attack functionality.
+
+---
+
+## Licence
+
+Apache License 2.0. See [LICENSE](LICENSE) and
+[docs/THIRD_PARTY.md](docs/THIRD_PARTY.md).
+
+ReconForge is an independent project. It is not affiliated with, endorsed by, or
+sponsored by any other reconnaissance framework, vendor, or tool named in this
+repository. Third-party tool names are used only to describe optional,
+interoperable integrations.

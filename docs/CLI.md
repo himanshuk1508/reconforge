@@ -1,0 +1,210 @@
+# Command-Line Interface
+
+This document describes the commands that exist in the current tree. Scanning
+and reporting commands are planned for later phases and are **not** available
+yet. Workspace lifecycle commands are available.
+
+The entry point is the `reconforge` console script:
+
+```bash
+reconforge --help
+```
+
+## Global options
+
+Global options must appear **before** the subcommand.
+
+| Option | Meaning |
+| --- | --- |
+| `--config`, `-c PATH` | Use an explicit YAML configuration file. Missing files are an error. |
+| `--workspace`, `-w SLUG` | Use this workspace for the invocation instead of the current pointer. |
+| `--json` | Emit machine-readable JSON on stdout. Errors are emitted as JSON on stderr. |
+| `--verbose`, `-v` | Enable debug-level logging. |
+| `--debug` | Enable debug logging with Rich tracebacks and source paths. |
+| `--offline` | Force offline mode for this invocation (highest-precedence override). |
+
+`--config` also reads the `RECONFORGE_CONFIG` environment variable. Logs always
+go to stderr so that `--json` output on stdout stays clean.
+
+Examples:
+
+```bash
+reconforge --json version
+reconforge --config ./reconforge.yml config validate
+reconforge --offline doctor --no-tools
+reconforge --workspace acme-lab config validate
+```
+
+## `reconforge version`
+
+Prints the package version, Python version, platform, and interpreter path.
+
+```bash
+reconforge version
+reconforge --json version
+```
+
+The JSON form has the shape:
+
+```json
+{
+  "name": "reconforge",
+  "version": "0.1.0",
+  "python": "3.12.x",
+  "platform": "...",
+  "executable": "/path/to/python"
+}
+```
+
+## `reconforge doctor`
+
+Checks the local environment without contacting the network by default.
+
+```bash
+reconforge doctor
+reconforge doctor --no-tools
+reconforge doctor --network
+```
+
+Checks:
+
+- Python version (3.12+).
+- Target platform (Linux is the supported target; other platforms warn).
+- SQLite version.
+- Installed runtime dependencies.
+- Configuration validity and the sources that contributed to it.
+- Data-directory creation and write access.
+- Optional external tools (`--tools`, default on; `--no-tools` skips them).
+- DNS reachability (`--network`, opt-in).
+
+`--network` performs a single DNS lookup for `example.com`. It is the only
+doctor check that leaves the machine.
+
+Exit code is `0` when no check has status `fail`, and `1` otherwise. A missing
+optional tool is informational, not a failure.
+
+JSON output:
+
+```json
+{
+  "ok": true,
+  "checks": [
+    {"name": "python", "status": "ok", "detail": "3.12.x (requires 3.12+)"}
+  ]
+}
+```
+
+Statuses are `ok`, `info`, `warn`, and `fail`.
+
+## `reconforge config`
+
+### `config show`
+
+Prints the fully merged configuration with sensitive values redacted.
+
+```bash
+reconforge config show                  # YAML
+reconforge config show --format json
+reconforge --json config show           # JSON, because --json is set
+```
+
+`--format` accepts `yaml` or `json`. When `--format` is omitted, YAML is used
+unless the global `--json` flag is set, in which case JSON is used.
+
+### `config validate`
+
+Loads and validates the merged configuration, then reports its profile and the
+sources that contributed to it.
+
+```bash
+reconforge config validate
+reconforge --json config validate
+```
+
+Text output:
+
+```text
+configuration valid
+profile: safe
+sources: defaults, /home/user/.config/reconforge/config.yml, environment
+```
+
+### `config paths`
+
+Prints the resolved configuration, data, cache, state, and log locations.
+
+```bash
+reconforge config paths
+reconforge --json config paths
+```
+
+The JSON keys are `config_dir`, `config_file`, `data_dir`, `database`,
+`cache_dir`, `state_dir`, and `log_dir`.
+
+## `reconforge workspace`
+
+Workspaces are durable homes for one engagement. Each workspace has a
+human-readable `workspace.yml`, an authoritative `scope.yml`, and rows in the
+local SQLite database. See [WORKSPACES.md](WORKSPACES.md) for the lifecycle and
+on-disk layout.
+
+```text
+reconforge workspace create NAME --scope FILE [--slug SLUG]
+                                 [--authorization-ref REF] [--no-use]
+reconforge workspace list
+reconforge workspace show [SLUG]
+reconforge workspace current
+reconforge workspace use SLUG
+reconforge workspace update SLUG --scope FILE [--authorization-ref REF]
+reconforge workspace remove SLUG [--keep-files]
+```
+
+- `create` validates the scope file, writes `workspace.yml` and `scope.yml` with
+  owner-only permissions, inserts the database record, records an audit event,
+  and selects the workspace unless `--no-use` is given.
+- `list` shows known workspaces and marks the current one with `*`.
+- `show` resolves the current workspace when no slug is given. If `scope.yml`
+  was edited by hand, `show` refuses to continue until the change is accepted
+  with `workspace update`.
+- `current` fails with `workspace.not_found` when nothing is selected.
+- `use` changes the current pointer; it does not change the scope.
+- `update` is the only supported way to replace a scope. The change is audited
+  with the new digest and authorization reference.
+- `remove` deletes the database record and, by default, the workspace files.
+  `--keep-files` keeps the files for archival.
+
+All workspace commands support the global `--json` flag. Successful JSON output
+uses `{"ok": true, ...}`; errors use the same shape as other commands.
+
+```bash
+reconforge workspace create "Acme Lab" --scope acme-scope.yml --authorization-ref TICKET-42
+reconforge --json workspace list
+reconforge workspace show acme-lab
+reconforge --workspace acme-lab config validate
+```
+
+`--workspace SLUG` takes precedence over the current pointer for one invocation.
+If the slug does not exist, the command fails instead of silently falling back.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Success. |
+| `1` | Unexpected operational failure, or a failing `doctor` check. |
+| `2` | Usage or configuration error. |
+| `3` | Scope denied or authorization missing. |
+| `4` | Partial results (reserved for scan commands). |
+| `130` | Interrupted or cancelled (reserved for scan commands). |
+
+In the current shell, `config` validation errors and invalid CLI usage exit with
+`2`; `doctor` exits with `1` when a check fails.
+
+## Status
+
+Implemented now: `version`, `doctor`, `config show|validate|paths`, and
+`workspace create|list|show|current|use|update|remove`.
+
+Not implemented yet: scanning (`scan`, `passive`, `active`, `subdomains`,
+`osint`, `fuzz`), `report`, and `workspace export`. The help output intentionally
+describes only the available surface.

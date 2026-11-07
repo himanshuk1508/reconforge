@@ -1,0 +1,26 @@
+[
+  {
+    "common_name": "www.example.com",
+    "name_value": "www.example.com\nexample.com\n*.api.example.com",
+    "issuer_name": "C=US, O=Let's Encrypt, CN=R3",
+    "not_before": "2024-01-01T00:00:00",
+    "not_after": "2024-04-01T00:00:00",
+    "serial_number": "1001"
+  },
+  {
+    "common_name": "mail.example.com",
+    "name_value": "mail.example.com\n*.mail.example.com",
+    "issuer_name": "C=US, O=DigiCert Inc, CN=DigiCert TLS RSA SHA256 2020 CA1",
+    "not_before": "2024-02-01T00:00:00",
+    "not_after": "2025-02-01T00:00:00",
+    "serial_number": "1002"
+  },
+  {
+    "common_name": "unrelated.example.net",
+    "name_value": "unrelated.example.net",
+    "issuer_name": "C=US, O=Let's Encrypt, CN=R3",
+    "not_before": "2024-03-01T00:00:00",
+    "not_after": "2024-06-01T00:00:00",
+    "serial_number": "1003"
+  }
+]

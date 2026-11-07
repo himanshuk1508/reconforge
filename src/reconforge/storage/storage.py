@@ -9,9 +9,11 @@ transaction.
 from __future__ import annotations
 
 import asyncio
+import json
+import logging
 import sqlite3
 from collections.abc import Mapping, Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -33,7 +35,10 @@ from reconforge.storage.records import (
     ScanCheckpoint,
     ScanRecord,
     WorkspaceRecord,
+    encode_json,
 )
+
+_logger = logging.getLogger("reconforge.storage")
 
 
 class Storage:
@@ -308,6 +313,79 @@ class Storage:
 
     async def count_findings(self, workspace_id: str) -> int:
         return await asyncio.to_thread(repo.count_findings, self._database.connection, workspace_id)
+
+    # -- provider cache -----------------------------------------------------
+
+    async def get_cached_payload(
+        self,
+        provider: str,
+        cache_key: str,
+        *,
+        now: datetime | None = None,
+    ) -> Any | None:
+        raw = await asyncio.to_thread(
+            repo.get_cache_payload,
+            self._database.connection,
+            provider,
+            cache_key,
+            now=now or utc_now(),
+        )
+        if raw is None:
+            return None
+        try:
+            return json.loads(raw)
+        except ValueError:
+            _logger.warning(
+                "ignoring malformed cached provider payload",
+                extra={"provider": provider},
+            )
+            return None
+
+    async def put_cached_payload(
+        self,
+        provider: str,
+        cache_key: str,
+        payload: Any,
+        *,
+        ttl_s: float,
+        now: datetime | None = None,
+    ) -> None:
+        if ttl_s <= 0:
+            return
+        fetched_at = now or utc_now()
+        await asyncio.to_thread(
+            self._put_cached_payload,
+            provider,
+            cache_key,
+            encode_json(payload),
+            fetched_at,
+            fetched_at + timedelta(seconds=ttl_s),
+        )
+
+    def _put_cached_payload(
+        self,
+        provider: str,
+        cache_key: str,
+        payload_json: str,
+        fetched_at: datetime,
+        expires_at: datetime,
+    ) -> None:
+        with self._database.transaction() as connection:
+            repo.upsert_cache_payload(
+                connection,
+                provider,
+                cache_key,
+                payload_json=payload_json,
+                fetched_at=fetched_at,
+                expires_at=expires_at,
+            )
+
+    async def prune_provider_cache(self, *, now: datetime | None = None) -> int:
+        return await asyncio.to_thread(self._prune_provider_cache, now or utc_now())
+
+    def _prune_provider_cache(self, now: datetime) -> int:
+        with self._database.transaction() as connection:
+            return repo.delete_expired_cache(connection, now=now)
 
     # -- audit --------------------------------------------------------------
 

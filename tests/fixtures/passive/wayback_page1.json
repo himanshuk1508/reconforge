@@ -1,0 +1,7 @@
+[
+  ["original", "timestamp", "statuscode", "mimetype"],
+  ["http://example.com/", "20200101000000", "200", "text/html"],
+  ["https://www.example.com/login?next=%2Fhome", "20210101000000", "200", "text/html"],
+  ["https://www.example.com/.env", "20210201000000", "200", "text/plain"],
+  ["resume-page-2"]
+]

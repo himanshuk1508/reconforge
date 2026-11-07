@@ -1,0 +1,50 @@
+"""Common behavior for JSON provider adapters."""
+
+from __future__ import annotations
+
+from typing import Any, ClassVar
+
+from reconforge.core.errors import ProviderError
+from reconforge.providers.cache import cache_key
+from reconforge.providers.runtime import ProviderRuntime
+
+
+class JsonProvider:
+    """Fetch JSON from one allowlisted provider with a TTL cache."""
+
+    name: ClassVar[str]
+    ttl_s: ClassVar[float] = 3600.0
+    allowed_hosts: ClassVar[frozenset[str]] = frozenset()
+
+    def __init__(self, runtime: ProviderRuntime) -> None:
+        self.runtime = runtime
+
+    def require_enabled(self) -> None:
+        if not self.runtime.enabled(self.name):
+            raise ProviderError(f"provider {self.name} is disabled")
+
+    async def fetch_json(
+        self,
+        url: str,
+        *,
+        allowed_hosts: frozenset[str] | None = None,
+        ttl_s: float | None = None,
+        timeout_s: float | None = None,
+    ) -> Any:
+        self.require_enabled()
+        key = cache_key("GET", url)
+        cached = await self.runtime.cache.get(self.name, key)
+        if cached is not None:
+            return cached
+
+        setting = self.runtime.setting(self.name)
+        payload = await self.runtime.http.get_json(
+            url,
+            allowed_hosts=allowed_hosts or self.allowed_hosts,
+            timeout_s=timeout_s or setting.timeout_s,
+        )
+        await self.runtime.cache.put(self.name, key, payload, ttl_s or self.ttl_s)
+        return payload
+
+
+__all__ = ["JsonProvider"]

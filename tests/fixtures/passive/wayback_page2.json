@@ -1,0 +1,5 @@
+[
+  ["original", "timestamp", "statuscode", "mimetype"],
+  ["https://api.example.com/v1/users?id=1", "20220101000000", "200", "application/json"],
+  ["https://cdn.example.net/app.js", "20220201000000", "200", "application/javascript"]
+]

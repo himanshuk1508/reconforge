@@ -1,0 +1,14 @@
+{
+  "version": "1.0",
+  "publication": "2024-01-01T00:00:00Z",
+  "services": [
+    [
+      ["com", "net"],
+      ["https://rdap.example-registry.test/"]
+    ],
+    [
+      ["org"],
+      ["https://rdap.example-registry.test/org/"]
+    ]
+  ]
+}

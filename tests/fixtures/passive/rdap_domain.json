@@ -1,0 +1,24 @@
+{
+  "objectClassName": "domain",
+  "handle": "2336799_DOMAIN_COM-VRSN",
+  "ldhName": "EXAMPLE.COM",
+  "status": ["client transfer prohibited"],
+  "nameservers": [
+    { "objectClassName": "nameserver", "ldhName": "NS1.EXAMPLE.COM" },
+    { "objectClassName": "nameserver", "ldhName": "NS2.EXAMPLE.COM" }
+  ],
+  "entities": [
+    {
+      "objectClassName": "entity",
+      "handle": "376",
+      "roles": ["registrar"],
+      "vcardArray": ["vcard", [["fn", {}, "text", "Example Registrar, Inc."]]]
+    }
+  ],
+  "events": [
+    { "eventAction": "registration", "eventDate": "1995-08-14T04:00:00Z" },
+    { "eventAction": "expiration", "eventDate": "2030-08-13T04:00:00Z" },
+    { "eventAction": "last changed", "eventDate": "2024-01-01T00:00:00Z" }
+  ],
+  "secureDNS": { "delegationSigned": true }
+}

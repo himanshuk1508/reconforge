@@ -434,6 +434,73 @@ def count_findings(connection: sqlite3.Connection, workspace_id: str) -> int:
 
 
 # ---------------------------------------------------------------------------
+# Provider cache
+# ---------------------------------------------------------------------------
+
+
+def get_cache_payload(
+    connection: sqlite3.Connection,
+    provider: str,
+    cache_key: str,
+    *,
+    now: datetime,
+) -> str | None:
+    row = connection.execute(
+        """
+        SELECT payload_json, expires_at
+          FROM cache
+         WHERE provider = ? AND cache_key = ?
+        """,
+        (provider, cache_key),
+    ).fetchone()
+    if row is None or row["payload_json"] is None:
+        return None
+    expires_at = row["expires_at"]
+    if isinstance(expires_at, str) and expires_at <= _iso(now):
+        return None
+    return str(row["payload_json"])
+
+
+def upsert_cache_payload(
+    connection: sqlite3.Connection,
+    provider: str,
+    cache_key: str,
+    *,
+    payload_json: str,
+    fetched_at: datetime,
+    expires_at: datetime,
+) -> None:
+    connection.execute(
+        """
+        INSERT INTO cache
+            (provider, cache_key, status_code, payload_json, fetched_at, expires_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(provider, cache_key) DO UPDATE SET
+            status_code = excluded.status_code,
+            payload_json = excluded.payload_json,
+            fetched_at = excluded.fetched_at,
+            expires_at = excluded.expires_at
+        """,
+        (
+            provider,
+            cache_key,
+            None,
+            payload_json,
+            _iso(fetched_at),
+            _iso(expires_at),
+        ),
+    )
+
+
+def delete_expired_cache(connection: sqlite3.Connection, *, now: datetime) -> int:
+    cursor = connection.execute(
+        "DELETE FROM cache WHERE expires_at IS NOT NULL AND expires_at <= ?",
+        (_iso(now),),
+    )
+    return int(cursor.rowcount or 0)
+
+
+# ---------------------------------------------------------------------------
 # Audit
 # ---------------------------------------------------------------------------
 

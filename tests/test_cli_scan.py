@@ -1,0 +1,200 @@
+"""End-to-end tests for the ``scan`` command.
+
+The DNS client is patched at the command module boundary so these tests never
+touch the network while still exercising profile selection, scope enforcement,
+persistence, and both output modes.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from reconforge.cli.commands import scan as scan_commands
+from reconforge.cli.main import app
+from reconforge.net.dns import DnsRecord
+
+runner = CliRunner()
+
+
+class FakeDnsRecordClient:
+    """Deterministic stand-in for the record-level DNS client."""
+
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        self.args = args
+        self.kwargs = kwargs
+
+    async def query(
+        self,
+        name: str,
+        rdtype: str,
+        *,
+        lifetime: float | None = None,
+    ) -> tuple[DnsRecord, ...]:
+        if rdtype == "A":
+            return (DnsRecord("A", "93.184.216.34"),)
+        if rdtype == "MX":
+            return (DnsRecord("MX", "mail.example.com", priority=10),)
+        return ()
+
+
+@pytest.fixture
+def fake_dns(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(scan_commands, "DnsRecordClient", FakeDnsRecordClient)
+
+
+def _env(tmp_path: Path) -> dict[str, str]:
+    return {
+        "HOME": str(tmp_path / "home"),
+        "XDG_CONFIG_HOME": str(tmp_path / "config"),
+        "XDG_DATA_HOME": str(tmp_path / "data"),
+        "XDG_CACHE_HOME": str(tmp_path / "cache"),
+        "XDG_STATE_HOME": str(tmp_path / "state"),
+    }
+
+
+def _scope_file(
+    tmp_path: Path,
+    *,
+    domain: str = "example.com",
+    confirmed: bool = True,
+) -> Path:
+    path = tmp_path / "scope.yml"
+    path.write_text(
+        "version: 1\n"
+        "authorization:\n"
+        "  reference: TICKET-1\n"
+        f"  confirmed: {'true' if confirmed else 'false'}\n"
+        "allow:\n"
+        f"  domains: [{domain}]\n"
+        "  methods: [GET, HEAD]\n",
+        encoding="utf-8",
+    )
+    return path
+
+
+def _create_workspace(
+    tmp_path: Path,
+    *,
+    domain: str = "example.com",
+    confirmed: bool = True,
+) -> dict[str, str]:
+    env = _env(tmp_path)
+    created = runner.invoke(
+        app,
+        [
+            "workspace",
+            "create",
+            "Acme",
+            "--scope",
+            str(_scope_file(tmp_path, domain=domain, confirmed=confirmed)),
+        ],
+        env=env,
+    )
+    assert created.exit_code == 0, created.stdout + created.stderr
+    return env
+
+
+def test_scan_json_runs_a_single_module_and_persists_results(
+    tmp_path: Path,
+    fake_dns: None,
+) -> None:
+    env = _create_workspace(tmp_path)
+
+    result = runner.invoke(
+        app,
+        ["--json", "scan", "example.com", "--module", "passive.dns"],
+        env=env,
+    )
+
+    assert result.exit_code == 0, result.stdout + result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["ok"] is True
+    summary = payload["scan"]
+    assert summary["status"] == "completed"
+    assert summary["assets"] >= 2
+    assert summary["findings"] >= 1
+    assert [module["module"] for module in summary["modules"]] == ["passive.dns"]
+    assert summary["modules"][0]["status"] == "ok"
+
+
+def test_scan_text_output_reports_the_run(tmp_path: Path, fake_dns: None) -> None:
+    env = _create_workspace(tmp_path)
+
+    result = runner.invoke(
+        app,
+        ["scan", "example.com", "--module", "passive.dns"],
+        env=env,
+    )
+
+    assert result.exit_code == 0, result.stdout + result.stderr
+    assert "scan" in result.stdout
+    assert "passive.dns" in result.stdout
+    assert "assets:" in result.stdout
+
+
+def test_scan_denies_a_target_outside_the_workspace_scope(
+    tmp_path: Path,
+    fake_dns: None,
+) -> None:
+    env = _create_workspace(tmp_path)
+
+    result = runner.invoke(
+        app,
+        ["--json", "scan", "other.example", "--module", "passive.dns"],
+        env=env,
+    )
+
+    assert result.exit_code == 3
+    payload = json.loads(result.stderr)
+    assert payload["error"]["code"] == "scope.denied"
+
+
+def test_scan_rejects_an_unknown_module(tmp_path: Path) -> None:
+    env = _create_workspace(tmp_path)
+
+    result = runner.invoke(
+        app,
+        ["--json", "scan", "example.com", "--module", "passive.nope"],
+        env=env,
+    )
+
+    assert result.exit_code == 2
+    payload = json.loads(result.stderr)
+    assert payload["error"]["code"] == "input.invalid"
+
+
+def test_scan_requires_a_target(tmp_path: Path) -> None:
+    result = runner.invoke(app, ["--json", "scan"], env=_env(tmp_path))
+
+    assert result.exit_code == 2
+    payload = json.loads(result.stderr)
+    assert payload["error"]["code"] == "input.invalid"
+    assert "target" in payload["error"]["message"]
+
+
+def test_scan_rejects_a_target_and_resume_together(tmp_path: Path) -> None:
+    result = runner.invoke(
+        app,
+        ["--json", "scan", "example.com", "--resume", "scan_missing"],
+        env=_env(tmp_path),
+    )
+
+    assert result.exit_code == 2
+    payload = json.loads(result.stderr)
+    assert payload["error"]["code"] == "input.invalid"
+
+
+def test_resume_reports_a_missing_scan(tmp_path: Path) -> None:
+    result = runner.invoke(
+        app,
+        ["--json", "scan", "--resume", "scan_missing"],
+        env=_env(tmp_path),
+    )
+
+    assert result.exit_code == 1
+    payload = json.loads(result.stderr)
+    assert payload["error"]["code"] == "scan.not_found"

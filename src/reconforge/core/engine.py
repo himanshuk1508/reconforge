@@ -32,6 +32,7 @@ from reconforge.models.enums import ModuleCategory, ModuleStatus, ScanStatus
 from reconforge.models.findings import Finding
 from reconforge.models.results import ModuleError, ModuleResult
 from reconforge.scope.models import ScopeSpec
+from reconforge.scope.resolver import denial_to_violation
 from reconforge.storage.records import ScanCheckpoint, ScanRecord
 from reconforge.storage.storage import Storage
 
@@ -143,6 +144,7 @@ class ScanEngine:
             options=request.module_options,
             offline=context.offline,
         )
+        await self._enforce_target_scope(request, context)
         await self._authorize(request, plan)
 
         started_at = utc_now()
@@ -220,6 +222,7 @@ class ScanEngine:
             options=request.module_options,
             offline=context.offline,
         )
+        await self._enforce_target_scope(request, context)
         await self._authorize(request, plan)
 
         await self._storage.reopen_scan(scan.id)
@@ -244,6 +247,25 @@ class ScanEngine:
             context,
             skip=frozenset(refreshed.checkpoint.completed),
         )
+
+    async def _enforce_target_scope(
+        self,
+        request: ScanRequest,
+        context: ExecutionContext,
+    ) -> None:
+        decision = context.scope.matcher.check_host(request.target)
+        if decision.allowed:
+            return
+        reason = decision.reason.value if decision.reason else "scope_denied"
+        await self._storage.record_audit(
+            "scan.denied",
+            workspace_id=request.workspace_id,
+            target=request.target,
+            decision="deny",
+            reason=reason,
+            detail={"scope_digest": request.scope.digest, "detail": decision.detail},
+        )
+        raise denial_to_violation(decision, request.target)
 
     async def _authorize(self, request: ScanRequest, plan: ScanPlan) -> None:
         if not plan.requires_authorization:
@@ -412,6 +434,7 @@ class ScanEngine:
             sink = CollectingSink()
             module_context = dataclasses.replace(
                 context,
+                target=request.target,
                 workspace=request.workspace_slug,
                 scan_id=scan.id,
                 sink=sink,

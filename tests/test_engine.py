@@ -39,10 +39,8 @@ from reconforge.models.findings import Finding
 from reconforge.models.results import ModuleResult
 from reconforge.modules.base import BaseModule
 from reconforge.net.client import ScopedHttpClient
-from reconforge.scope.guard import ScopeGuard
-from reconforge.scope.resolver import AddressResolver
 from reconforge.storage import AuditLog, Storage, WorkspaceRecord
-from tests.support import make_scope
+from tests.support import make_guard, make_scope
 
 
 @dataclass
@@ -279,11 +277,12 @@ def _profile(
 
 
 def _context(*, offline: bool = False, cancel: CancellationToken | None = None) -> ExecutionContext:
+    guard, resolver = make_guard(make_scope())
     return ExecutionContext(
         config=AppConfig(offline=offline),
-        scope=cast(ScopeGuard, object()),
+        scope=guard,
         http=cast(ScopedHttpClient, object()),
-        resolver=cast(AddressResolver, object()),
+        resolver=resolver,
         cancel=cancel or CancellationToken(),
         logger=logging.getLogger("test.engine"),
     )

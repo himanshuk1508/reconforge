@@ -120,6 +120,16 @@ class WorkspaceService:
         return self._paths.data_dir / "workspaces"
 
     @property
+    def storage(self) -> Storage:
+        """The storage instance the service is bound to.
+
+        Exposed so a command can hand the same connection to the engine without
+        opening a second SQLite handle.
+        """
+
+        return self._storage
+
+    @property
     def current_file(self) -> Path:
         return self._paths.state_dir / "current-workspace"
 

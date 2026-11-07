@@ -12,13 +12,16 @@ ReconForge is free and open source. It requires no paid subscriptions, no cloud
 account, and no proprietary services. Optional integrations with well-known
 reconnaissance tools are supported but never mandatory.
 
-> **Project status: Phase 2 — storage, workspaces, and scan lifecycle core.**
+> **Project status: Phase 3 — passive reconnaissance.**
 > Phase 1 delivered configuration, logging, scope enforcement, the shared
 > HTTP/DNS layer, domain models, and the `version`, `doctor`, and `config`
-> commands. Phase 2 adds SQLite storage with migrations, workspaces, profile
+> commands. Phase 2 added SQLite storage with migrations, workspaces, profile
 > planning, the scheduler, the resumable scan engine, and the `workspace`
-> command group. No reconnaissance modules or `scan` command exist yet; see
-> [docs/ROADMAP.md](docs/ROADMAP.md) for the next phase.
+> command group. Phase 3 adds six passive modules (`passive.dns`,
+> `passive.dnssec`, `passive.mail`, `passive.ct`, `passive.wayback`,
+> `passive.rdap`), third-party provider adapters with TTL caching, and the
+> `scan` command. Other passive techniques listed in the roadmap are not
+> implemented yet; see [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What works today
 
@@ -35,11 +38,15 @@ reconforge workspace show acme-lab
 reconforge workspace use acme-lab
 reconforge workspace update acme-lab --scope new-scope.yml
 reconforge workspace remove acme-lab
+reconforge scan example.com
+reconforge scan example.com --module passive.dns
+reconforge --json scan example.com --module passive.ct
 ```
 
-The current CLI exposes environment/configuration inspection and workspace
-lifecycle commands. Scan commands remain planned and are not advertised as
-available.
+The CLI exposes environment/configuration inspection, workspace lifecycle, and
+the passive `scan` workflow. Active scanning, subdomain brute force, fuzzing,
+OSINT, reporting, and `workspace export` remain planned. See
+[docs/PASSIVE.md](docs/PASSIVE.md) for the modules that exist.
 
 ---
 
@@ -85,8 +92,9 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the full security model.
 | Area | Capabilities | Status |
 | --- | --- | --- |
 | Foundation | config, logging, scope engine, HTTP/DNS layer, module contract, CLI shell | Phase 1 complete |
-| Storage and lifecycle | SQLite migrations, workspaces, profiles, scheduler, resumable engine, audit trail | Phase 2 core complete; CLI `scan` wiring waits for modules |
-| Passive recon | RDAP/WHOIS, DNS enumeration, reverse DNS, ASN, IP intel, certificate transparency, Wayback/historical URLs, email discovery, DNSSEC, SPF/DKIM/DMARC | Planned (Phase 3) |
+| Storage and lifecycle | SQLite migrations, workspaces, profiles, scheduler, resumable engine, audit trail, `scan` command | Phase 2 complete |
+| Passive recon | DNS records, DNSSEC, SPF/DKIM/DMARC, certificate transparency, Wayback, RDAP | Phase 3 core complete |
+| Passive recon, remaining | Reverse DNS/PTR, ASN and netblock, IP intelligence, public email discovery, technology intelligence | Planned (Phase 3 remainder) |
 | Subdomains | passive sources, DNS brute force, permutations, recursion, wildcard detection, validation, alive checks | Planned (Phase 4) |
 | Active recon | TCP connect scanning, service detection, HTTP probing, TLS analysis, crawling, screenshots, methods, headers, technology fingerprinting | Planned (Phase 5) |
 | Fuzzing | directories, files, extensions, backups, parameters, virtual hosts, APIs, Swagger/OpenAPI, GraphQL, JavaScript endpoints, recursive discovery | Planned (Phase 6) |
@@ -96,8 +104,8 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the full security model.
 | Integrations | Subfinder, Amass, HTTPX, Nmap, Naabu, FFUF, Nuclei | Planned (Phase 9) |
 | Plugins | versioned module manifest, entry-point discovery, explicit trust | Planned (Phase 9) |
 
-The foundation row is implemented. Every other row above remains planned and is
-not a feature claim.
+The foundation, storage, and passive-core rows are implemented. Every other row
+above remains planned and is not a feature claim.
 
 ---
 
@@ -110,13 +118,13 @@ reconforge config     Inspect and validate configuration
 reconforge doctor     Check dependencies, tools, connectivity, and config
 reconforge version    Print version and build information
 reconforge workspace  Create, list, inspect, select, update, and remove workspaces
+reconforge scan       Run a profile, or selected passive modules, against a target
 ```
 
 The remaining command surface is the design contract for later phases and is
 shown for review, not as a claim:
 
 ```text
-reconforge scan       Run a profile across multiple phases
 reconforge passive    Passive reconnaissance only
 reconforge active     Active reconnaissance (requires authorized scope)
 reconforge subdomains Subdomain enumeration
@@ -125,11 +133,12 @@ reconforge fuzz       Content, parameter, and API discovery
 reconforge report     Render and compare reports
 ```
 
-Example of the intended scanning workflow (the workspace step works today):
+Example of the scanning workflow (workspace and passive scan steps work today):
 
 ```bash
 reconforge workspace create acme --scope scope.yml --authorization-ref TICKET-42
-reconforge passive   --workspace acme --domain acme.example   # planned
+reconforge scan acme.example --module passive.dns
+reconforge scan acme.example --module passive.ct --module passive.wayback
 reconforge subdomains --workspace acme --domain acme.example --bruteforce  # planned
 reconforge active    --workspace acme --authorized            # planned
 reconforge report    --workspace acme --format html --output report.html  # planned
@@ -192,6 +201,7 @@ playwright install chromium
 | [docs/CLI.md](docs/CLI.md) | Implemented commands, options, and exit codes |
 | [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | Configuration schema, environment variables, paths, scope policy |
 | [docs/WORKSPACES.md](docs/WORKSPACES.md) | Workspace lifecycle, files, selection, and scope updates |
+| [docs/PASSIVE.md](docs/PASSIVE.md) | Passive modules, provider behavior, data sources, and quotas |
 | [docs/STORAGE.md](docs/STORAGE.md) | SQLite schema, migrations, deduplication, checkpoints, audit |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Phased delivery plan and exit criteria |
 | [docs/SECURITY.md](docs/SECURITY.md) | Threat model, scope enforcement, reporting policy |

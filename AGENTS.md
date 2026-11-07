@@ -182,14 +182,19 @@ A change is done only when all of the following are true:
   configuration loader, scope matcher/resolver/guard, HTTP/DNS layer, domain
   models, module registry, CLI shell (`doctor`, `version`, `config`), and their
   tests. Verified on WSL Ubuntu with Python 3.12.16.
-- **Phase 2 (core complete):** SQLite storage with forward-only migrations,
+- **Phase 2 (complete):** SQLite storage with forward-only migrations,
   records/repositories, workspace service and CLI, profile planning with hard
   caps, bounded scheduler, resumable scan engine, audit trail, and tests.
-  Verified on WSL Ubuntu with Python 3.12.16. The CLI `scan` command, POSIX
-  signal wiring, and `workspace export` are deferred to Phase 3 alongside the
-  first runnable modules.
-- **Phase 3 (next, awaiting approval):** passive reconnaissance modules.
-- No scanning modules exist yet. Do not claim otherwise.
+  Verified on WSL Ubuntu with Python 3.12.16.
+- **Phase 3 (core complete):** six passive modules (`passive.dns`,
+  `passive.dnssec`, `passive.mail`, `passive.ct`, `passive.wayback`,
+  `passive.rdap`), provider adapters with TTL caching and allowlisted transport,
+  the `scan` command with run/resume and JSON/text output, and their tests.
+  Verified on WSL Ubuntu with Python 3.12.16. Reverse DNS, ASN/netblock, IP
+  intelligence, broader email discovery, and technology intelligence remain
+  planned. `workspace export` and POSIX signal wiring are still deferred.
+- No active scanning, subdomain, fuzzing, OSINT, or reporting modules exist yet.
+  Do not claim otherwise.
 
 See `docs/ROADMAP.md` for the full sequence and `docs/ARCHITECTURE.md` for the
 design the implementation must follow.

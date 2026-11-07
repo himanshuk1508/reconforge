@@ -1,8 +1,8 @@
 # Command-Line Interface
 
-This document describes the commands that exist in the current tree. Scanning
-and reporting commands are planned for later phases and are **not** available
-yet. Workspace lifecycle commands are available.
+This document describes the commands that exist in the current tree. Passive
+scanning is available; active scanning, subdomain enumeration, fuzzing, OSINT,
+reporting, and `workspace export` remain planned.
 
 The entry point is the `reconforge` console script:
 
@@ -186,25 +186,85 @@ reconforge --workspace acme-lab config validate
 `--workspace SLUG` takes precedence over the current pointer for one invocation.
 If the slug does not exist, the command fails instead of silently falling back.
 
+## `reconforge scan`
+
+Runs a profile inside the selected workspace and persists the results. Passive
+modules are described in [PASSIVE.md](PASSIVE.md).
+
+```text
+reconforge scan TARGET [--profile NAME|PATH] [--module SLUG]... [--authorized]
+reconforge scan --resume SCAN_ID [--authorized]
+```
+
+| Option | Meaning |
+| --- | --- |
+| `TARGET` | Domain or host to scan. Omit only when resuming. |
+| `--profile`, `-p` | Built-in profile name or a YAML profile path. Defaults to the configured profile (`safe` by default). |
+| `--module`, `-m` | Run only this module slug. Repeat for several modules. |
+| `--authorized` | Confirm written authorization for modules that require it. |
+| `--resume` | Resume an interrupted scan by id instead of starting a new one. |
+
+`--module` narrows the profile to the named modules and recomputes
+`requires_authorization` from them. The target is still checked against the
+workspace scope before any module runs, and discovered assets are marked in or
+out of scope.
+
+Text output prints the scan id, status, totals, and a per-module table. JSON
+output has this shape:
+
+```json
+{
+  "ok": true,
+  "scan": {
+    "scan_id": "scan_...",
+    "status": "completed",
+    "modules": [
+      {"module": "passive.dns", "status": "ok", "assets": 3, "findings": 2}
+    ],
+    "assets": 3,
+    "findings": 2,
+    "started_at": "2026-01-01T00:00:00+00:00",
+    "finished_at": "2026-01-01T00:00:01+00:00",
+    "error": null
+  }
+}
+```
+
+Resuming requires the same workspace and the same scope digest as the original
+scan; otherwise the command fails with `scan.invalid_state` rather than mixing
+results from different scopes.
+
+Examples:
+
+```bash
+reconforge scan example.com
+reconforge scan example.com --module passive.dns
+reconforge scan example.com --module passive.ct --module passive.wayback
+reconforge --json scan example.com --module passive.rdap
+reconforge scan --resume scan_abc123
+```
+
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | Unexpected operational failure, or a failing `doctor` check. |
+| `1` | Unexpected operational failure, a failing `doctor` check, or a failed scan. |
 | `2` | Usage or configuration error. |
 | `3` | Scope denied or authorization missing. |
-| `4` | Partial results (reserved for scan commands). |
-| `130` | Interrupted or cancelled (reserved for scan commands). |
+| `4` | Partial scan results. |
+| `130` | Interrupted or cancelled scan. |
 
-In the current shell, `config` validation errors and invalid CLI usage exit with
-`2`; `doctor` exits with `1` when a check fails.
+`config` validation errors and invalid CLI usage exit with `2`; `doctor` exits
+with `1` when a check fails; `scan` maps its final status to `0`, `4`, `1`, or
+`130`.
 
 ## Status
 
-Implemented now: `version`, `doctor`, `config show|validate|paths`, and
-`workspace create|list|show|current|use|update|remove`.
+Implemented now: `version`, `doctor`, `config show|validate|paths`,
+`workspace create|list|show|current|use|update|remove`, and `scan` with the six
+Phase 3 passive modules.
 
-Not implemented yet: scanning (`scan`, `passive`, `active`, `subdomains`,
-`osint`, `fuzz`), `report`, and `workspace export`. The help output intentionally
-describes only the available surface.
+Not implemented yet: active scanning (`active`), `subdomains`, `osint`, `fuzz`,
+`report`, and `workspace export`. The help output intentionally describes only
+the available surface.

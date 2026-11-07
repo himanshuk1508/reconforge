@@ -105,6 +105,7 @@ pre-configured network client rather than raw sockets.
 |                     osint | vuln  (all implement modules.base)        |
 +-----------------------------------------------------------------------+
 | Services            scope.guard | net.client/dns/ratelimit |           |
+|                     providers (crt.sh, Wayback, RDAP) |                |
 |                     integrations.tools | storage | reporting |        |
 |                     plugins                                            |
 +-----------------------------------------------------------------------+
@@ -129,7 +130,7 @@ Dependency rule: arrows point **downwards only**. `models`, `errors`, and
 | `core.engine` | Plan a scan from a profile, select modules, enforce phase order, persist results, write checkpoints | Know provider-specific details |
 | `core.scheduler` | Bounded concurrency, retry policy, timeouts, cancellation propagation | Retry scope violations |
 | `core.registry` | Discover built-in modules and trusted plugins, validate metadata | Import plugin code before trust checks |
-| `core.context` | Immutable per-scan services bundle (scope, HTTP, DNS, config, sink, logger, cancel token, tool runner) | Hold mutable global state |
+| `core.context` | Immutable per-scan services bundle (target, scope, HTTP, DNS, providers, config, sink, logger, cancel token, tool runner) | Hold mutable global state |
 | `config` | Load YAML, merge precedence, validate, expose typed models | Log or persist secret values |
 | `scope` | Compile scope spec, match domains/IPs/ports/methods, validate redirects, expose allow/deny decisions | Perform I/O except DNS validation |
 | `net` | Shared async HTTP client, DNS resolver, token-bucket rate limiting, retries, response caps | Allow an unvalidated request |
@@ -396,6 +397,14 @@ One `httpx.AsyncClient` per scan, created by `net.client.build_client(ctx)`:
   provider TTLs so repeated scans do not burn free-tier quotas.
 - DNS: `dns.asyncresolver` with a bounded in-memory LRU, configurable
   nameservers, and a hard per-query timeout.
+
+Passive modules use a separate provider transport (`providers.http`) rather than
+`ScopedHttpClient`. Provider endpoints are infrastructure, not targets, so they
+are governed by a fixed per-adapter host allowlist, HTTPS-only URLs, no redirect
+following, a bounded response body, and the shared rate limiter. Responses are
+schema-validated and cached in the `cache` table through `StorageProviderCache`.
+Provider failures never abort the scan: rate limiting yields a `partial` result
+and other provider errors yield an `error` result for that module only.
 
 Screenshots (Phase 5) use Playwright in a subprocess/worker with the same scope
 guard and a hard navigation timeout. Playwright is an optional extra; absence
@@ -736,9 +745,10 @@ reconforge/
 │       │   └── enums.py
 │       ├── modules/              # Phase 3+
 │       │   ├── base.py
-│       │   ├── passive/          # rdap.py, dns_enum.py, ct_logs.py, wayback.py,
-│       │   │                     # reverse_dns.py, asn.py, ip_intel.py,
-│       │   │                     # email_intel.py, dnssec.py, mail_auth.py
+│       │   ├── builtins.py       # built-in module catalogue
+│       │   ├── passive/          # dns_records.py, dnssec.py, mail.py,
+│       │   │                     # certificates.py, wayback.py, rdap.py
+│       │   │                     # (PTR, ASN, IP intel, tech intel planned)
 │       │   ├── subdomains/       # passive_sources.py, bruteforce.py,
 │       │   │                     # permutations.py, wildcard.py, validate.py
 │       │   ├── active/           # ports.py, http_probe.py, tls.py, crawl.py,
@@ -748,6 +758,12 @@ reconforge/
 │       │   ├── osint/            # github.py, documents.py, domain_intel.py,
 │       │   │                     # email.py, company.py, cloud_exposure.py
 │       │   └── vuln/             # nuclei.py, cve_lookup.py, correlation.py
+│       ├── providers/            # Phase 3
+│       │   ├── http.py           # allowlisted provider transport
+│       │   ├── cache.py          # memory/null/SQLite TTL caches
+│       │   ├── runtime.py        # transport + cache + settings bundle
+│       │   ├── base.py           # JsonProvider helper
+│       │   ├── crtsh.py / wayback.py / rdap.py
 │       ├── integrations/         # Phase 9 (contract stubs land with each module)
 │       │   ├── tools.py          # ToolRunner, detection, safe subprocess
 │       │   ├── subfinder.py / amass.py / httpx_tool.py / nmap.py

@@ -123,11 +123,13 @@ extra keys are redacted before they are rendered.
 
 ### `providers`
 
-Optional free-tier integrations. A provider entry never stores a credential;
+Optional third-party integrations. A provider entry never stores a credential;
 it stores only the *name* of an environment variable:
 
 ```yaml
 providers:
+  crtsh:
+    enabled: true
   shodan:
     enabled: true
     token_env: SHODAN_TOKEN
@@ -136,9 +138,13 @@ providers:
 
 | Key | Type | Default | Notes |
 | --- | --- | --- | --- |
-| `enabled` | boolean | `true` | — |
+| `enabled` | boolean | `true` | A missing entry is enabled with built-in defaults. |
 | `token_env` | string or null | `null` | Upper-case environment variable name. |
 | `timeout_s` | number | `10.0` | `0.1`–`300` |
+
+Providers used by the current passive modules are `crtsh`, `wayback`, and
+`rdap`. None of them requires a key. Disabling a provider makes its module return
+`skipped` instead of attempting a request.
 
 At runtime `SecretStore` resolves the value from the environment. It is never
 written to configuration output, logs, the database, or reports.

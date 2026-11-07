@@ -115,44 +115,48 @@ Tests:
 uninterrupted run; the audit log contains authorization and denial records; all
 quality gates pass.
 
-**Status:** complete for storage, workspaces, profiles, scheduler, and engine.
-Verified on WSL Ubuntu with Python 3.12.16. The CLI `scan` command, POSIX signal
-handler, and `workspace export` arrive with the first runnable reconnaissance
-modules (Phase 3) so they are not shipped as untested surface. OS signal handling
-is not implemented yet; cancellation is exercised through `CancellationToken`.
+**Status:** complete for storage, workspaces, profiles, scheduler, and engine, and
+the CLI `scan` command now ships with the Phase 3 passive modules. Verified on
+WSL Ubuntu with Python 3.12.16. POSIX signal handling and `workspace export`
+remain deferred; cancellation is exercised through `CancellationToken`.
 
 ---
 
-## Phase 3 — Passive reconnaissance (next)
+## Phase 3 — Passive reconnaissance (core complete)
 
 **Goal:** useful results with zero active contact with the target.
 
 Modules, one commit-sized increment each:
 
-- RDAP/WHOIS (registry bootstrap, free, no key).
-- DNS enumeration (A, AAAA, MX, NS, TXT, SOA, CNAME, CAA).
-- Reverse DNS and PTR correlation.
-- ASN and netblock lookup from public sources.
-- IP intelligence (geolocation/ASN from free endpoints, clearly attributed).
-- Certificate Transparency (crt.sh or equivalent free source, paginated).
-- Wayback Machine CDX and historical URL discovery.
-- Public email discovery (MX-derived, public web indicators; no guessing or
-  verification probes).
-- DNSSEC posture.
-- SPF, DKIM, DMARC record analysis.
-- Public technology intelligence (headers, public data only).
+- [x] DNS enumeration (A, AAAA, MX, NS, TXT, SOA, CNAME, CAA) — `passive.dns`.
+- [x] Certificate Transparency via crt.sh — `passive.ct`.
+- [x] Wayback Machine CDX and historical URL discovery — `passive.wayback`.
+- [x] DNSSEC posture — `passive.dnssec`.
+- [x] SPF, DKIM, DMARC record analysis — `passive.mail`.
+- [x] RDAP registration data through IANA's free bootstrap — `passive.rdap`.
+- [ ] Reverse DNS and PTR correlation.
+- [ ] ASN and netblock lookup from public sources.
+- [ ] IP intelligence (geolocation/ASN from free endpoints, clearly attributed).
+- [ ] Public email discovery beyond published mail records.
+- [ ] Public technology intelligence (headers, public data only).
 
 Requirements:
 
-- Per-provider adapters with quotas, TTL caching, timeouts, and schema-validated
-  responses.
-- Every module reports partial results when a provider rate-limits.
-- Out-of-scope assets are stored but never queued.
-- Frozen fixtures for every parser; no live calls in unit tests.
+- [x] Per-provider adapters with quotas, TTL caching, timeouts, and
+  schema-validated responses for crt.sh, Wayback, and RDAP.
+- [x] Every module reports partial results when a provider rate-limits.
+- [x] Out-of-scope assets are stored but never queued.
+- [x] Frozen fixtures for every parser; no live calls in unit tests.
+- [x] `scan` command with run/resume, `--module` narrowing, JSON/text output,
+  and status exit codes.
 
-**Exit criteria:** passive suite works with no API keys; each module has unit
-tests and fixture coverage; documentation lists data sources, quotas, and
-privacy implications.
+**Exit criteria:** the implemented passive suite works with no API keys; each
+module has unit tests and fixture coverage; documentation lists data sources,
+quotas, and privacy implications. The remaining modules above are still required
+before Phase 3 is fully complete.
+
+**Status:** core complete and verified on WSL Ubuntu with Python 3.12.16. See
+[PASSIVE.md](PASSIVE.md) for the implemented modules.
 
 ---
 

@@ -109,9 +109,9 @@ rate limits, and privacy policies. ReconForge:
 - does not require an account for core functionality;
 - stores only the data needed for reconnaissance results.
 
-Operators are responsible for complying with each provider's terms. A per-provider
-list with quotas and attribution will be maintained in `docs/MODULES.md` from
-Phase 3.
+Operators are responsible for complying with each provider's terms. The
+implemented sources, their quotas, and their privacy implications are documented
+in [PASSIVE.md](PASSIVE.md).
 
 ---
 

@@ -700,7 +700,7 @@ reconforge/
 │   ├── THIRD_PARTY.md
 │   ├── CLI.md                    # Phase 1
 │   ├── CONFIGURATION.md          # Phase 1
-│   ├── MODULES.md                # Phase 3
+│   ├── PASSIVE.md                # Phase 3 passive modules and providers
 │   └── PLUGINS.md                # Phase 9
 ├── src/
 │   └── reconforge/
@@ -711,8 +711,9 @@ reconforge/
 │       │   ├── state.py          # CLI options, config load, workspace service
 │       │   ├── render.py         # Rich tables, progress, summary panels
 │       │   └── commands/
-│       │       ├── scan.py / passive.py / active.py / subdomains.py   # Phase 3+
-│       │       ├── osint.py / fuzz.py / report.py                     # Phase 6+
+│       │       ├── scan.py           # implemented in Phase 3
+│       │       ├── passive.py / active.py / subdomains.py             # planned
+│       │       ├── osint.py / fuzz.py / report.py                     # planned
 │       │       └── config.py / doctor.py / version.py / workspace.py
 │       ├── core/                 # Phase 1-2
 │       │   ├── context.py        # ExecutionContext, sink protocol

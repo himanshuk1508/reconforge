@@ -256,8 +256,8 @@ broaden scope. See [WORKSPACES.md](WORKSPACES.md).
 ## Scope policy file
 
 The scope engine validates a separate YAML document through
-`reconforge.scope.models.load_scope_file`. Workspace `create` and `update` use it
-today; scan commands will load the stored scope in later phases.
+`reconforge.scope.models.load_scope_file`. Workspace `create` and `update` use it,
+and `scan` loads the workspace's stored scope before any module runs.
 
 ```yaml
 version: 1

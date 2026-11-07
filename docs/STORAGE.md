@@ -154,7 +154,8 @@ database copy remains authoritative for queries.
 - No connection pooling, replication, or multi-process writer coordination.
 - No encryption at rest; file permissions and full-disk encryption are the
   protection boundary.
-- The `cache` and `reports` tables exist in the schema but their higher-level
-  services arrive with later phases.
-- The `scan` CLI command is not implemented yet; the engine and checkpoint logic
-  are exercised by tests.
+- Provider responses are cached through `Storage.get_cached_payload`,
+  `Storage.put_cached_payload`, and `Storage.prune_provider_cache`; the `reports`
+  table still waits for the reporting phase.
+- The `scan` command persists through this storage layer; checkpoint and resume
+  behaviour is covered by the engine and CLI tests.

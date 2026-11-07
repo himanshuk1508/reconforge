@@ -48,3 +48,16 @@ class ModuleRegistry:
 
     def __contains__(self, slug: object) -> bool:
         return isinstance(slug, str) and slug in self._modules
+
+
+def default_registry() -> ModuleRegistry:
+    """Return a registry populated with every built-in module.
+
+    The import lives inside the function so importing ``core.registry`` never
+    pulls in the module implementations, which keeps the dependency direction
+    ``core -> modules`` one-way at import time.
+    """
+
+    from reconforge.modules.builtins import BUILTIN_MODULES
+
+    return ModuleRegistry(BUILTIN_MODULES)

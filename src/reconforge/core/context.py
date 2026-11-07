@@ -11,6 +11,8 @@ from reconforge.core.cancellation import CancellationToken
 from reconforge.models.assets import Asset
 from reconforge.models.findings import Finding
 from reconforge.net.client import ScopedHttpClient
+from reconforge.net.dns import DnsQuery
+from reconforge.providers.runtime import ProviderRuntime
 from reconforge.scope.guard import ScopeGuard
 from reconforge.scope.resolver import AddressResolver
 
@@ -33,6 +35,9 @@ class ExecutionContext:
     resolver: AddressResolver
     cancel: CancellationToken
     logger: logging.Logger
+    target: str | None = None
+    dns: DnsQuery | None = None
+    providers: ProviderRuntime | None = None
     sink: ResultSink | None = None
     workspace: str | None = None
     scan_id: str | None = None

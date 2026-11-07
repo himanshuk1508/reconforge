@@ -86,6 +86,37 @@ class ModuleResult:
         )
 
     @classmethod
+    def partial(
+        cls,
+        *,
+        module: str,
+        category: ModuleCategory,
+        target: str,
+        started_at: datetime,
+        finished_at: datetime,
+        assets: tuple[Asset, ...] = (),
+        findings: tuple[Finding, ...] = (),
+        errors: tuple[ModuleError, ...] = (),
+        metrics: Mapping[str, float] | None = None,
+        notes: tuple[str, ...] = (),
+    ) -> ModuleResult:
+        """Return usable results when at least one source failed."""
+
+        return cls(
+            module=module,
+            category=category,
+            target=target,
+            status=ModuleStatus.PARTIAL,
+            started_at=started_at,
+            finished_at=finished_at,
+            assets=assets,
+            findings=findings,
+            errors=errors,
+            metrics=metrics or {},
+            notes=notes,
+        )
+
+    @classmethod
     def failed(
         cls,
         *,

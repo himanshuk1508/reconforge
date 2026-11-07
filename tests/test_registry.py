@@ -11,7 +11,7 @@ from reconforge.config.schema import AppConfig
 from reconforge.core.cancellation import CancellationToken
 from reconforge.core.context import ExecutionContext
 from reconforge.core.errors import PluginError, ScanCancelled, ValidationError
-from reconforge.core.registry import ModuleRegistry
+from reconforge.core.registry import ModuleRegistry, default_registry
 from reconforge.models.enums import ModuleCategory
 from reconforge.modules.base import BaseModule
 
@@ -137,3 +137,21 @@ def test_contract_requires_a_dataclass_config_and_string_dependencies() -> None:
 
     problems = NonBooleanFlagModule.contract_errors()
     assert any("critical" in problem for problem in problems)
+
+
+def test_default_registry_contains_every_builtin_module() -> None:
+    registry = default_registry()
+
+    slugs = [module.slug for module in registry.all()]
+    assert slugs == [
+        "passive.ct",
+        "passive.dns",
+        "passive.dnssec",
+        "passive.mail",
+        "passive.rdap",
+        "passive.wayback",
+    ]
+    for module in registry.all():
+        assert module.contract_errors() == ()
+        assert module.category is ModuleCategory.PASSIVE
+        assert module.requires_authorization is False

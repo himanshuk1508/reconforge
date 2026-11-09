@@ -136,6 +136,23 @@ def test_scan_text_output_reports_the_run(tmp_path: Path, fake_dns: None) -> Non
     assert "assets:" in result.stdout
 
 
+def test_scan_runs_a_phase3_correlation_module(tmp_path: Path, fake_dns: None) -> None:
+    env = _create_workspace(tmp_path)
+
+    result = runner.invoke(
+        app,
+        ["--json", "scan", "example.com", "--module", "passive.ptr"],
+        env=env,
+    )
+
+    assert result.exit_code == 0, result.stdout + result.stderr
+    payload = json.loads(result.stdout)
+    summary = payload["scan"]
+    assert [module["module"] for module in summary["modules"]] == ["passive.ptr"]
+    assert summary["assets"] >= 1
+    assert summary["modules"][0]["status"] == "ok"
+
+
 def test_scan_denies_a_target_outside_the_workspace_scope(
     tmp_path: Path,
     fake_dns: None,

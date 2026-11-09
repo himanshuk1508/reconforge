@@ -7,7 +7,10 @@ before storage. Out-of-scope assets are marked, not queued.
 
 from __future__ import annotations
 
+import asyncio
+import ipaddress
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import datetime
 from urllib.parse import urlsplit
 
@@ -18,14 +21,86 @@ from reconforge.models.enums import AssetKind, ModuleCategory, ModuleStatus
 from reconforge.models.findings import Finding
 from reconforge.models.results import ModuleError, ModuleResult
 from reconforge.net.dns import DnsQuery
+from reconforge.scope.models import ip_literal
+
+
+def require_target(ctx: ExecutionContext) -> str:
+    """Return the normalized scan target, which may be a domain or an IP."""
+
+    if ctx.target is None:
+        raise ValidationError("module requires a scan target")
+    return ctx.target
 
 
 def require_domain(ctx: ExecutionContext) -> str:
     """Return the normalized scan target, rejecting IP-only targets."""
 
-    if ctx.target is None:
-        raise ValidationError("module requires a scan target")
-    return normalize_domain(ctx.target)
+    return normalize_domain(require_target(ctx))
+
+
+@dataclass(frozen=True, slots=True)
+class AddressResolution:
+    """Addresses resolved for a scan target plus any per-record-type failures."""
+
+    addresses: tuple[str, ...] = ()
+    errors: tuple[ModuleError, ...] = ()
+    truncated: bool = False
+
+
+async def resolve_target_addresses(
+    ctx: ExecutionContext,
+    dns: DnsQuery,
+    *,
+    module: str,
+    limit: int,
+    record_types: tuple[str, ...] = ("A", "AAAA"),
+) -> AddressResolution:
+    """Resolve the scan target to unique address literals.
+
+    An IP target is returned without a DNS query. A and AAAA failures are
+    reported rather than raised so callers can distinguish "no answers" from
+    "the resolver is down".
+    """
+
+    if limit < 1:
+        raise ValueError("limit must be positive")
+    literal = ip_literal(require_target(ctx))
+    if literal is not None:
+        return AddressResolution(addresses=(str(literal),))
+
+    target = require_target(ctx)
+    outcomes = await asyncio.gather(
+        *(dns.query(target, rdtype) for rdtype in record_types),
+        return_exceptions=True,
+    )
+    addresses: list[str] = []
+    errors: list[ModuleError] = []
+    for outcome in outcomes:
+        if isinstance(outcome, asyncio.CancelledError):
+            raise outcome
+        if isinstance(outcome, BaseException):
+            errors.append(module_error(module, outcome))
+            continue
+        for record in outcome:
+            address = ip_literal(record.value)
+            if address is not None:
+                addresses.append(str(address))
+
+    unique = tuple(dict.fromkeys(addresses))
+    return AddressResolution(
+        addresses=unique[:limit],
+        errors=tuple(errors),
+        truncated=len(unique) > limit,
+    )
+
+
+def is_global_address(value: str) -> bool:
+    """True when ``value`` is a globally routable unicast address."""
+
+    try:
+        return ipaddress.ip_address(value).is_global
+    except ValueError:
+        return False
 
 
 def require_dns(ctx: ExecutionContext) -> DnsQuery:
@@ -145,12 +220,16 @@ def build_result(
 
 
 __all__ = [
+    "AddressResolution",
     "build_result",
     "host_asset",
     "ip_asset",
+    "is_global_address",
     "module_error",
     "require_dns",
     "require_domain",
+    "require_target",
+    "resolve_target_addresses",
     "scope_allows_host",
     "url_asset",
 ]

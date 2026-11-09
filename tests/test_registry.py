@@ -144,11 +144,16 @@ def test_default_registry_contains_every_builtin_module() -> None:
 
     slugs = [module.slug for module in registry.all()]
     assert slugs == [
+        "passive.asn",
         "passive.ct",
         "passive.dns",
         "passive.dnssec",
+        "passive.emails",
+        "passive.ipintel",
         "passive.mail",
+        "passive.ptr",
         "passive.rdap",
+        "passive.tech",
         "passive.wayback",
     ]
     for module in registry.all():

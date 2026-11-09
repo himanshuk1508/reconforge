@@ -9,20 +9,30 @@ from __future__ import annotations
 from typing import Any
 
 from reconforge.modules.base import BaseModule
+from reconforge.modules.passive.asn import AsnLookupModule
 from reconforge.modules.passive.certificates import CertificateTransparencyModule
 from reconforge.modules.passive.dns_records import DnsRecordsModule
 from reconforge.modules.passive.dnssec import DnssecModule
+from reconforge.modules.passive.emails import EmailDiscoveryModule
+from reconforge.modules.passive.ip_intel import IpIntelModule
 from reconforge.modules.passive.mail import MailPostureModule
+from reconforge.modules.passive.ptr import ReverseDnsModule
 from reconforge.modules.passive.rdap import RdapModule
+from reconforge.modules.passive.tech import TechIntelModule
 from reconforge.modules.passive.wayback import WaybackModule
 
 BUILTIN_MODULES: tuple[type[BaseModule[Any]], ...] = (
+    AsnLookupModule,
+    CertificateTransparencyModule,
     DnsRecordsModule,
     DnssecModule,
+    EmailDiscoveryModule,
+    IpIntelModule,
     MailPostureModule,
-    CertificateTransparencyModule,
-    WaybackModule,
+    ReverseDnsModule,
     RdapModule,
+    TechIntelModule,
+    WaybackModule,
 )
 
 __all__ = ["BUILTIN_MODULES"]

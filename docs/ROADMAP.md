@@ -169,19 +169,31 @@ or a deterministic fake. See [PASSIVE.md](PASSIVE.md).
 
 Deliverables:
 
-- Passive aggregation across free sources plus ReconForge's passive modules.
-- DNS brute force with bundled small wordlist and optional user wordlist,
-  sharded and resumable.
-- Permutation generation with configurable depth and alteration rules.
-- Recursive enumeration with strict depth and result caps.
-- Wildcard DNS detection and filtering (multiple probe labels, varying responses).
-- DNS validation: A/AAAA/CNAME resolution, deduplication, scope tagging.
-- Optional HTTP alive check via the shared client (scope-validated).
-- Deterministic merge and confidence scoring.
+- [x] Passive aggregation from crt.sh and the Wayback Machine
+  (`subdomain.passive`).
+- [x] DNS brute force with a bundled small wordlist and optional user wordlist,
+  sharded and bounded (`subdomain.bruteforce`).
+- [x] Permutation generation with configurable depth and alteration rules
+  (inside brute force).
+- [ ] Recursive enumeration with strict depth and result caps.
+- [x] Wildcard DNS detection and filtering (multiple probe labels).
+- [x] DNS validation: A/AAAA/CNAME resolution, deduplication, scope tagging.
+- [ ] Optional HTTP alive check via the shared client (scope-validated).
+- [ ] Deterministic cross-module merge and confidence scoring.
+- [ ] Engine-level asset injection so later modules consume earlier results.
 
 **Exit criteria:** wildcard domains do not poison results; brute force respects
 rate limits and cancels cleanly; integration test covers discovery → validation
 → storage.
+
+**Status:** partially complete and verified on WSL Ubuntu with Python 3.12.16.
+`subdomain.passive` and `subdomain.bruteforce` ship with unit tests, a wildcard
+filter test, rate-limit and cancellation tests, and a CLI integration test that
+discovers, validates, and stores assets. The built-in `safe` profile includes
+passive aggregation but not DNS brute force; `standard` and `deep` include both.
+Recursive enumeration, the optional HTTP alive check, standalone
+validation/permutation modules, and cross-module merging are not implemented.
+See [SUBDOMAINS.md](SUBDOMAINS.md).
 
 ---
 

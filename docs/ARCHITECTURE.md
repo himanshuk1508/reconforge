@@ -406,6 +406,15 @@ schema-validated and cached in the `cache` table through `StorageProviderCache`.
 Provider failures never abort the scan: rate limiting yields a `partial` result
 and other provider errors yield an `error` result for that module only.
 
+Subdomain modules either query public indexes through that same provider
+transport (`subdomain.passive`) or resolve wordlist candidates through
+`net.dns.DnsQuery` (`subdomain.bruteforce`). Candidate names are normalised and
+rejected unless they sit strictly below the scan target. Brute force uses the
+scan's shared `HostRateLimiter`, processes candidates in cancellation-aware
+shards, and detects wildcard zones with several random probe labels before
+discarding answers that only repeat the catch-all set. See
+[SUBDOMAINS.md](SUBDOMAINS.md).
+
 Screenshots (Phase 5) use Playwright in a subprocess/worker with the same scope
 guard and a hard navigation timeout. Playwright is an optional extra; absence
 disables the capability cleanly.
@@ -564,8 +573,8 @@ database that stores the workspace index.
 | Profile | Modules | Network posture |
 | --- | --- | --- |
 | `passive` | passive + osint only | low rate, no active requests to target |
-| `safe` | passive + subdomains + HTTP probe | GET/HEAD, 2 rps, no brute force |
-| `standard` | safe + port scan + crawl + headers | 5 rps, concurrency 8 |
+| `safe` | passive modules + `subdomain.passive` | 2 rps, no brute force |
+| `standard` | safe coverage + DNS brute force + active modules | 5 rps, concurrency 8 |
 | `deep` | standard + fuzzing + recursion | explicit opt-in, higher caps still bounded |
 
 Profiles are data, not code: a YAML mapping of module slugs, options, and limit
@@ -751,8 +760,7 @@ reconforge/
 │       │   │                     # certificates.py, wayback.py, rdap.py,
 │       │   │                     # ptr.py, asn.py, ip_intel.py, emails.py,
 │       │   │                     # tech.py
-│       │   ├── subdomains/       # passive_sources.py, bruteforce.py,
-│       │   │                     # permutations.py, wildcard.py, validate.py
+│       │   ├── subdomains/       # passive.py, bruteforce.py, _shared.py
 │       │   ├── active/           # ports.py, http_probe.py, tls.py, crawl.py,
 │       │   │                     # headers.py, tech.py, methods.py, screenshots.py
 │       │   ├── fuzz/             # discovery.py, backups.py, params.py,

@@ -12,7 +12,7 @@ ReconForge is free and open source. It requires no paid subscriptions, no cloud
 account, and no proprietary services. Optional integrations with well-known
 reconnaissance tools are supported but never mandatory.
 
-> **Project status: Phase 3 — passive reconnaissance (complete).**
+> **Project status: Phase 4 — subdomain enumeration (partial).**
 > Phase 1 delivered configuration, logging, scope enforcement, the shared
 > HTTP/DNS layer, domain models, and the `version`, `doctor`, and `config`
 > commands. Phase 2 added SQLite storage with migrations, workspaces, profile
@@ -21,9 +21,12 @@ reconnaissance tools are supported but never mandatory.
 > `passive.dnssec`, `passive.mail`, `passive.ct`, `passive.wayback`,
 > `passive.rdap`, `passive.ptr`, `passive.asn`, `passive.ipintel`,
 > `passive.emails`, `passive.tech`), third-party provider adapters with TTL
-> caching, and the `scan` command. No module requires an API key. Active
-> scanning, subdomain enumeration, fuzzing, OSINT, and reporting remain planned;
-> see [docs/ROADMAP.md](docs/ROADMAP.md).
+> caching, and the `scan` command. Phase 4 adds `subdomain.passive` (crt.sh and
+> Wayback aggregation with DNS validation) and `subdomain.bruteforce` (bundled
+> and operator wordlists, sharded DNS resolution, wildcard filtering, and
+> bounded permutations). No module requires an API key. Recursive enumeration,
+> HTTP alive checks, active scanning, fuzzing, OSINT, and reporting remain
+> planned; see [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What works today
 
@@ -43,13 +46,16 @@ reconforge workspace remove acme-lab
 reconforge scan example.com
 reconforge scan example.com --module passive.dns
 reconforge --json scan example.com --module passive.ct
+reconforge scan example.com --module subdomain.passive
+reconforge scan example.com --module subdomain.bruteforce
 ```
 
-The CLI exposes environment/configuration inspection, workspace lifecycle, and
-the passive `scan` workflow. Active scanning, subdomain brute force, fuzzing,
-OSINT, reporting, and `workspace export` remain planned. See
-[docs/PASSIVE.md](docs/PASSIVE.md) for the modules that exist, including their
-data sources, quotas, and privacy notes.
+The CLI exposes environment/configuration inspection, workspace lifecycle, the
+`scan` workflow, and bounded subdomain discovery. Recursive subdomain
+enumeration, HTTP alive checks, active scanning, fuzzing, OSINT, reporting, and
+`workspace export` remain planned. See [docs/PASSIVE.md](docs/PASSIVE.md) for the
+passive modules and [docs/SUBDOMAINS.md](docs/SUBDOMAINS.md) for subdomain
+discovery, wildcard filtering, permutations, and limits.
 
 ---
 
@@ -96,9 +102,9 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the full security model.
 | --- | --- | --- |
 | Foundation | config, logging, scope engine, HTTP/DNS layer, module contract, CLI shell | Phase 1 complete |
 | Storage and lifecycle | SQLite migrations, workspaces, profiles, scheduler, resumable engine, audit trail, `scan` command | Phase 2 complete |
-| Passive recon | DNS records, DNSSEC, SPF/DKIM/DMARC, certificate transparency, Wayback, RDAP | Phase 3 core complete |
-| Passive recon, remaining | Reverse DNS/PTR, ASN and netblock, IP intelligence, public email discovery, technology intelligence | Planned (Phase 3 remainder) |
-| Subdomains | passive sources, DNS brute force, permutations, recursion, wildcard detection, validation, alive checks | Planned (Phase 4) |
+| Passive recon | DNS records, DNSSEC, SPF/DKIM/DMARC, certificate transparency, Wayback, RDAP, reverse DNS, ASN, IP intelligence, public email discovery, technology intelligence | Phase 3 complete |
+| Subdomains | passive aggregation (crt.sh, Wayback), DNS brute force, permutations, wildcard detection and filtering, A/AAAA/CNAME validation | Phase 4 partial |
+| Subdomains, remaining | recursive enumeration, standalone permutation/validation modules, HTTP alive checks, cross-module merge and confidence scoring | Planned (Phase 4 remainder) |
 | Active recon | TCP connect scanning, service detection, HTTP probing, TLS analysis, crawling, screenshots, methods, headers, technology fingerprinting | Planned (Phase 5) |
 | Fuzzing | directories, files, extensions, backups, parameters, virtual hosts, APIs, Swagger/OpenAPI, GraphQL, JavaScript endpoints, recursive discovery | Planned (Phase 6) |
 | OSINT | GitHub public data, document metadata, domain/email/company intelligence, historical assets, cloud exposure indicators | Planned (Phase 7) |
@@ -107,8 +113,8 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the full security model.
 | Integrations | Subfinder, Amass, HTTPX, Nmap, Naabu, FFUF, Nuclei | Planned (Phase 9) |
 | Plugins | versioned module manifest, entry-point discovery, explicit trust | Planned (Phase 9) |
 
-The foundation, storage, and passive-core rows are implemented. Every other row
-above remains planned and is not a feature claim.
+The foundation, storage, passive-recon, and partial subdomain rows are
+implemented. Every other row above remains planned and is not a feature claim.
 
 ---
 
@@ -205,6 +211,7 @@ playwright install chromium
 | [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | Configuration schema, environment variables, paths, scope policy |
 | [docs/WORKSPACES.md](docs/WORKSPACES.md) | Workspace lifecycle, files, selection, and scope updates |
 | [docs/PASSIVE.md](docs/PASSIVE.md) | Passive modules, provider behavior, data sources, and quotas |
+| [docs/SUBDOMAINS.md](docs/SUBDOMAINS.md) | Subdomain aggregation, brute force, wildcard filtering, and limits |
 | [docs/STORAGE.md](docs/STORAGE.md) | SQLite schema, migrations, deduplication, checkpoints, audit |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Phased delivery plan and exit criteria |
 | [docs/SECURITY.md](docs/SECURITY.md) | Threat model, scope enforcement, reporting policy |

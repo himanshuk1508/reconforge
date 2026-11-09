@@ -1,8 +1,9 @@
 # Command-Line Interface
 
 This document describes the commands that exist in the current tree. Passive
-scanning is available; active scanning, subdomain enumeration, fuzzing, OSINT,
-reporting, and `workspace export` remain planned.
+scanning and bounded subdomain discovery are available; recursive subdomain
+enumeration, HTTP alive checks, active scanning, fuzzing, OSINT, reporting, and
+`workspace export` remain planned.
 
 The entry point is the `reconforge` console script:
 
@@ -189,7 +190,8 @@ If the slug does not exist, the command fails instead of silently falling back.
 ## `reconforge scan`
 
 Runs a profile inside the selected workspace and persists the results. Passive
-modules are described in [PASSIVE.md](PASSIVE.md).
+modules are described in [PASSIVE.md](PASSIVE.md); subdomain modules are
+described in [SUBDOMAINS.md](SUBDOMAINS.md).
 
 ```text
 reconforge scan TARGET [--profile NAME|PATH] [--module SLUG]... [--authorized]
@@ -241,8 +243,15 @@ reconforge scan example.com
 reconforge scan example.com --module passive.dns
 reconforge scan example.com --module passive.ct --module passive.wayback
 reconforge --json scan example.com --module passive.rdap
+reconforge scan example.com --module subdomain.passive
+reconforge scan example.com --module subdomain.bruteforce
+reconforge scan example.com --profile standard
 reconforge scan --resume scan_abc123
 ```
+
+`safe` (the default profile) runs passive modules and `subdomain.passive` but
+does not run DNS brute force. Select `standard`/`deep` or pass
+`--module subdomain.bruteforce` to opt in to brute force.
 
 ## Exit codes
 
@@ -263,8 +272,9 @@ with `1` when a check fails; `scan` maps its final status to `0`, `4`, `1`, or
 
 Implemented now: `version`, `doctor`, `config show|validate|paths`,
 `workspace create|list|show|current|use|update|remove`, and `scan` with the
-eleven Phase 3 passive modules.
+eleven Phase 3 passive modules plus `subdomain.passive` and
+`subdomain.bruteforce`.
 
-Not implemented yet: active scanning (`active`), `subdomains`, `osint`, `fuzz`,
-`report`, and `workspace export`. The help output intentionally describes only
-the available surface.
+Not implemented yet: recursive subdomain enumeration, HTTP alive checks, active
+scanning (`active`), `osint`, `fuzz`, `report`, and `workspace export`. The help
+output intentionally describes only the available surface.

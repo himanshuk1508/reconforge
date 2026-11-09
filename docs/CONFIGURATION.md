@@ -142,10 +142,12 @@ providers:
 | `token_env` | string or null | `null` | Upper-case environment variable name. |
 | `timeout_s` | number | `10.0` | `0.1`–`300` |
 
-Providers used by the current passive modules are `crtsh`, `wayback`, `rdap`,
-and `ipwhois`. None of them requires a key. Disabling a provider makes its
-module return `skipped` instead of attempting a request. Team Cymru ASN data is
-read over DNS, so it has no provider entry.
+Providers used by the current passive and subdomain modules are `crtsh`,
+`wayback`, `rdap`, and `ipwhois`. None of them requires a key. Disabling a
+provider makes its module return `skipped` instead of attempting a request; both
+`passive.ct` and `subdomain.passive` use `crtsh`, and both `passive.wayback` and
+`subdomain.passive` use `wayback`. Team Cymru ASN data is read over DNS, so it
+has no provider entry.
 
 At runtime `SecretStore` resolves the value from the environment. It is never
 written to configuration output, logs, the database, or reports.

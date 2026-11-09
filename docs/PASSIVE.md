@@ -202,6 +202,13 @@ denied, `130` interrupted.
   contact mail servers.
 - `passive.tech` makes no third-party request beyond the recursive resolver.
 - No accounts, tokens, or paid tiers are required for any module in this phase.
+
+## Subdomain discovery
+
+`subdomain.passive` reuses the crt.sh and Wayback adapters described above, and
+`subdomain.bruteforce` resolves wordlist candidates through the operator's
+resolver. Their candidate filtering, wildcard handling, permutation rules, and
+limits are documented in [SUBDOMAINS.md](SUBDOMAINS.md).
 - No module sends data about the operator, the workspace, or other assets.
 - Results are cached locally under the workspace data directory. Provider caches
   use per-adapter TTLs; DNS answers are cached for the scan by the resolver

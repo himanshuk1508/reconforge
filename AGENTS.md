@@ -194,8 +194,16 @@ A change is done only when all of the following are true:
   and their tests. Verified on WSL Ubuntu with Python 3.12.16. `workspace export`
   and POSIX signal wiring are still deferred. Header/HTML technology
   fingerprinting belongs to Phase 5 and is not implemented yet.
-- No active scanning, subdomain, fuzzing, OSINT, or reporting modules exist yet.
-  Do not claim otherwise.
+- **Phase 4 (partial):** `subdomain.passive` aggregates names from crt.sh and
+  the Wayback Machine and validates them through DNS; `subdomain.bruteforce`
+  resolves bundled or operator wordlists in cancellation-aware shards, detects
+  and filters wildcard zones, and validates bounded permutations. Both use the
+  shared rate limiter, emit subdomain/IP/CNAME assets, and have unit plus CLI
+  integration coverage. Verified on WSL Ubuntu with Python 3.12.16. Recursive
+  enumeration, HTTP alive checks, standalone validation/permutation modules, and
+  cross-module merge or engine asset injection are **not implemented**.
+- No active scanning, fuzzing, OSINT, or reporting modules exist yet. Do not
+  claim otherwise.
 
 See `docs/ROADMAP.md` for the full sequence and `docs/ARCHITECTURE.md` for the
 design the implementation must follow.

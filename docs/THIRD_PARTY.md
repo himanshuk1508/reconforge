@@ -99,9 +99,10 @@ Important notes:
 ## 5. Public data sources
 
 ReconForge queries public, free sources such as RDAP registries, Certificate
-Transparency logs, the Internet Archive Wayback Machine, public DNS, and
-optionally the GitHub API and NVD. These services have their own terms of use,
-rate limits, and privacy policies. ReconForge:
+Transparency logs, the Internet Archive Wayback Machine, Team Cymru's IP-to-ASN
+DNS service, the ipwho.is geolocation API, public DNS, and optionally the GitHub
+API and NVD. These services have their own terms of use, rate limits, and
+privacy policies. ReconForge:
 
 - identifies itself with a descriptive User-Agent where the service permits it;
 - caches responses and respects documented rate limits;

@@ -19,6 +19,7 @@ from reconforge.providers.base import JsonProvider
 from reconforge.providers.cache import MemoryProviderCache
 from reconforge.providers.crtsh import CrtshProvider
 from reconforge.providers.http import ProviderHttpClient, build_provider_client
+from reconforge.providers.ipwhois import IpWhoisProvider
 from reconforge.providers.rdap import RdapProvider, _service_base
 from reconforge.providers.runtime import ProviderRuntime
 from reconforge.providers.wayback import WaybackProvider
@@ -287,3 +288,41 @@ async def test_rdap_lookup_rejects_non_object_responses() -> None:
     )
     with pytest.raises(ProviderMalformedResponse, match="non-object"):
         await provider.lookup("example.com")
+
+
+async def test_ipwhois_lookup_parses_geolocation_and_connection_data() -> None:
+    payload = _fixture("ipwhois_8_8_8_8.json")
+    provider = IpWhoisProvider(_runtime(lambda request: httpx.Response(200, json=payload)))
+
+    summary = await provider.lookup("8.8.8.8")
+
+    assert summary.ip == "8.8.8.8"
+    assert summary.country_code == "US"
+    assert summary.city == "San Jose"
+    assert summary.latitude == pytest.approx(37.3393939)
+    assert summary.asn == "AS15169"
+    assert summary.organisation == "Google LLC"
+    assert summary.domain == "google.com"
+
+
+async def test_ipwhois_lookup_reports_a_failed_lookup() -> None:
+    provider = IpWhoisProvider(
+        _runtime(
+            lambda request: httpx.Response(
+                200,
+                json={"ip": "10.0.0.1", "success": False, "message": "Reserved range"},
+            )
+        )
+    )
+    with pytest.raises(ProviderError, match="lookup failed"):
+        await provider.lookup("10.0.0.1")
+
+
+async def test_ipwhois_lookup_rejects_unexpected_shapes() -> None:
+    no_flag = IpWhoisProvider(_runtime(lambda request: httpx.Response(200, json={"ip": "8.8.8.8"})))
+    with pytest.raises(ProviderMalformedResponse, match="success flag"):
+        await no_flag.lookup("8.8.8.8")
+
+    non_object = IpWhoisProvider(_runtime(lambda request: httpx.Response(200, json=[])))
+    with pytest.raises(ProviderMalformedResponse, match="non-object"):
+        await non_object.lookup("8.8.8.8")

@@ -262,8 +262,8 @@ with `1` when a check fails; `scan` maps its final status to `0`, `4`, `1`, or
 ## Status
 
 Implemented now: `version`, `doctor`, `config show|validate|paths`,
-`workspace create|list|show|current|use|update|remove`, and `scan` with the six
-Phase 3 passive modules.
+`workspace create|list|show|current|use|update|remove`, and `scan` with the
+eleven Phase 3 passive modules.
 
 Not implemented yet: active scanning (`active`), `subdomains`, `osint`, `fuzz`,
 `report`, and `workspace export`. The help output intentionally describes only

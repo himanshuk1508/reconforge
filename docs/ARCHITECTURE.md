@@ -105,7 +105,7 @@ pre-configured network client rather than raw sockets.
 |                     osint | vuln  (all implement modules.base)        |
 +-----------------------------------------------------------------------+
 | Services            scope.guard | net.client/dns/ratelimit |           |
-|                     providers (crt.sh, Wayback, RDAP) |                |
+|                     providers (crt.sh, Wayback, RDAP, ipwho.is) |      |
 |                     integrations.tools | storage | reporting |        |
 |                     plugins                                            |
 +-----------------------------------------------------------------------+
@@ -748,8 +748,9 @@ reconforge/
 │       │   ├── base.py
 │       │   ├── builtins.py       # built-in module catalogue
 │       │   ├── passive/          # dns_records.py, dnssec.py, mail.py,
-│       │   │                     # certificates.py, wayback.py, rdap.py
-│       │   │                     # (PTR, ASN, IP intel, tech intel planned)
+│       │   │                     # certificates.py, wayback.py, rdap.py,
+│       │   │                     # ptr.py, asn.py, ip_intel.py, emails.py,
+│       │   │                     # tech.py
 │       │   ├── subdomains/       # passive_sources.py, bruteforce.py,
 │       │   │                     # permutations.py, wildcard.py, validate.py
 │       │   ├── active/           # ports.py, http_probe.py, tls.py, crawl.py,
@@ -764,7 +765,7 @@ reconforge/
 │       │   ├── cache.py          # memory/null/SQLite TTL caches
 │       │   ├── runtime.py        # transport + cache + settings bundle
 │       │   ├── base.py           # JsonProvider helper
-│       │   ├── crtsh.py / wayback.py / rdap.py
+│       │   ├── crtsh.py / wayback.py / rdap.py / ipwhois.py
 │       ├── integrations/         # Phase 9 (contract stubs land with each module)
 │       │   ├── tools.py          # ToolRunner, detection, safe subprocess
 │       │   ├── subfinder.py / amass.py / httpx_tool.py / nmap.py

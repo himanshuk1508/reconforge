@@ -12,16 +12,18 @@ ReconForge is free and open source. It requires no paid subscriptions, no cloud
 account, and no proprietary services. Optional integrations with well-known
 reconnaissance tools are supported but never mandatory.
 
-> **Project status: Phase 3 — passive reconnaissance.**
+> **Project status: Phase 3 — passive reconnaissance (complete).**
 > Phase 1 delivered configuration, logging, scope enforcement, the shared
 > HTTP/DNS layer, domain models, and the `version`, `doctor`, and `config`
 > commands. Phase 2 added SQLite storage with migrations, workspaces, profile
 > planning, the scheduler, the resumable scan engine, and the `workspace`
-> command group. Phase 3 adds six passive modules (`passive.dns`,
+> command group. Phase 3 adds eleven passive modules (`passive.dns`,
 > `passive.dnssec`, `passive.mail`, `passive.ct`, `passive.wayback`,
-> `passive.rdap`), third-party provider adapters with TTL caching, and the
-> `scan` command. Other passive techniques listed in the roadmap are not
-> implemented yet; see [docs/ROADMAP.md](docs/ROADMAP.md).
+> `passive.rdap`, `passive.ptr`, `passive.asn`, `passive.ipintel`,
+> `passive.emails`, `passive.tech`), third-party provider adapters with TTL
+> caching, and the `scan` command. No module requires an API key. Active
+> scanning, subdomain enumeration, fuzzing, OSINT, and reporting remain planned;
+> see [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What works today
 
@@ -46,7 +48,8 @@ reconforge --json scan example.com --module passive.ct
 The CLI exposes environment/configuration inspection, workspace lifecycle, and
 the passive `scan` workflow. Active scanning, subdomain brute force, fuzzing,
 OSINT, reporting, and `workspace export` remain planned. See
-[docs/PASSIVE.md](docs/PASSIVE.md) for the modules that exist.
+[docs/PASSIVE.md](docs/PASSIVE.md) for the modules that exist, including their
+data sources, quotas, and privacy notes.
 
 ---
 

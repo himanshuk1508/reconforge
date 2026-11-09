@@ -18,8 +18,13 @@ declares.
 | `passive.ct` | Certificate Transparency logs | crt.sh | Yes | `crtsh` |
 | `passive.wayback` | Wayback Machine historical URLs | web.archive.org CDX | Yes | `wayback` |
 | `passive.rdap` | RDAP registration data | IANA RDAP bootstrap | Yes | `rdap` |
+| `passive.ptr` | Reverse DNS correlation | Recursive resolver | Yes | No |
+| `passive.asn` | ASN and netblock lookup | Team Cymru DNS | Yes | No |
+| `passive.ipintel` | IP geolocation and network intelligence | ipwho.is | Yes | `ipwhois` |
+| `passive.emails` | Published email discovery | Recursive resolver | Yes | No |
+| `passive.tech` | Technology intelligence | Recursive resolver | Yes | No |
 
-All six modules are registered by `core.registry.default_registry()` and are
+All eleven modules are registered by `core.registry.default_registry()` and are
 selected by the built-in `passive` and `safe` profiles.
 
 ### `passive.dns`
@@ -80,6 +85,65 @@ registration holds and near-term expiry are reported as findings.
 
 Config key: `max_nameservers` (default `100`).
 
+### `passive.ptr`
+
+Resolves the target to A and AAAA addresses (or accepts an IP target directly),
+asks the resolver for PTR names, and, when `forward_confirm` is on, forward-resolves
+each name to check that it points back to the queried address. Names become host
+assets with `forward_confirmed` and `address` attributes; addresses become IP
+assets. The module never contacts the target. A failed forward lookup leaves the
+name unconfirmed rather than failing the module.
+
+Config keys: `max_addresses` (default `100`, maximum `1000`),
+`max_names_per_address` (default `10`, maximum `50`), and `forward_confirm`
+(default `true`).
+
+### `passive.asn`
+
+Maps each globally routable address to its origin ASN and covering prefix through
+Team Cymru's free DNS service, then optionally resolves the ASN's registered
+organisation name. Addresses, netblocks, ASNs, and organisations become assets.
+A netblock is marked in scope only when the *whole* block is contained in a
+configured allow-network and does not overlap a denied network, so a single
+in-scope address never widens scope to an entire ISP range.
+
+Config keys: `max_addresses` (default `50`, maximum `500`), `max_origins`
+(default `100`, maximum `1000`), and `include_names` (default `true`).
+
+### `passive.ipintel`
+
+Looks up country, region, city, coarse coordinates, ASN, and organisation for
+resolved addresses through ipwho.is. Only globally routable addresses are sent;
+private, link-local, and reserved ranges never leave the host. Results are
+attributed to the provider and carry medium confidence because geolocation is
+approximate.
+
+Config key: `max_addresses` (default `25`, maximum `200`).
+
+### `passive.emails`
+
+Extracts target-owned mailboxes from what the domain already publishes in DNS:
+DMARC `rua`/`ruf` reporting URIs, addresses embedded in TXT records, and the SOA
+responsible-mailbox convention. Addresses whose domain is not the target or one
+of its subdomains are dropped, so vendor report mailboxes are not harvested.
+SOA-derived addresses are labelled low confidence and are a naming convention,
+not a verified mailbox. The module never sends mail and never contacts an MX
+host.
+
+Config keys: `max_emails` (default `50`, maximum `500`), `include_soa` (default
+`true`), and `include_txt` (default `true`).
+
+### `passive.tech`
+
+Matches NS, MX, TXT, and CNAME records against a bundled signature table to infer
+DNS, mail, CDN, hosting, SaaS, and verification providers. Each technology asset
+records the category, the matching record, and the source record type. This is
+inference from public DNS data only; header, HTML, and well-known-path
+fingerprinting belongs to the active phase and is not performed here.
+
+Config keys: `probe_names` (default `["www"]`) and `max_technologies` (default
+`100`, maximum `500`).
+
 ## Provider behavior
 
 Provider access is deliberately separate from the target-facing HTTP client:
@@ -94,9 +158,10 @@ Provider access is deliberately separate from the target-facing HTTP client:
   `partial` result. Other provider failures become an `error` result for that
   module only.
 
-Adapters in this phase: `crtsh`, `wayback`, and `rdap`. Every adapter has a frozen
-JSON fixture under `tests/fixtures/passive/`, and unit tests never call the
-network.
+Adapters in this phase: `crtsh`, `wayback`, `rdap`, and `ipwhois`. Every adapter
+has a frozen JSON fixture under `tests/fixtures/passive/`, and unit tests never
+call the network. Team Cymru's ASN data is consumed over DNS through the same
+recursive resolver as the DNS modules, so it needs no HTTP adapter or key.
 
 ## Running passive modules
 
@@ -129,6 +194,26 @@ denied, `130` interrupted.
 - DNS modules talk only to the configured recursive resolver.
 - crt.sh, the Internet Archive, and IANA see the queried domain. That is inherent
   to using public sources; no other data is sent.
+- `passive.asn` reveals the queried addresses to Team Cymru's DNS service.
+- `passive.ipintel` sends only globally routable addresses to ipwho.is and
+  receives coarse, city-level geolocation. Private and reserved addresses are
+  never sent.
+- `passive.emails` reads DNS only; it does not verify mailboxes and does not
+  contact mail servers.
+- `passive.tech` makes no third-party request beyond the recursive resolver.
 - No accounts, tokens, or paid tiers are required for any module in this phase.
 - No module sends data about the operator, the workspace, or other assets.
-- Results are cached locally under the workspace data directory.
+- Results are cached locally under the workspace data directory. Provider caches
+  use per-adapter TTLs; DNS answers are cached for the scan by the resolver
+  client.
+
+## Quotas and limits
+
+| Source | Key required | Default quota posture |
+| --- | --- | --- |
+| Recursive resolver | No | One query per name/type; cached for the scan. |
+| crt.sh | No | Capped entries and names; 24-hour provider cache. |
+| Wayback CDX | No | Capped pages and URLs; 12-hour provider cache. |
+| IANA RDAP bootstrap | No | 7-day bootstrap and 24-hour result cache. |
+| Team Cymru DNS | No | One origin query per address and one name query per ASN. |
+| ipwho.is | No | Free tier; one request per address; 24-hour provider cache. A 429 produces a `partial` result. |

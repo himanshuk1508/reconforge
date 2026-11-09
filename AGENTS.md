@@ -186,13 +186,14 @@ A change is done only when all of the following are true:
   records/repositories, workspace service and CLI, profile planning with hard
   caps, bounded scheduler, resumable scan engine, audit trail, and tests.
   Verified on WSL Ubuntu with Python 3.12.16.
-- **Phase 3 (core complete):** six passive modules (`passive.dns`,
+- **Phase 3 (complete):** eleven passive modules (`passive.dns`,
   `passive.dnssec`, `passive.mail`, `passive.ct`, `passive.wayback`,
-  `passive.rdap`), provider adapters with TTL caching and allowlisted transport,
-  the `scan` command with run/resume and JSON/text output, and their tests.
-  Verified on WSL Ubuntu with Python 3.12.16. Reverse DNS, ASN/netblock, IP
-  intelligence, broader email discovery, and technology intelligence remain
-  planned. `workspace export` and POSIX signal wiring are still deferred.
+  `passive.rdap`, `passive.ptr`, `passive.asn`, `passive.ipintel`,
+  `passive.emails`, `passive.tech`), provider adapters with TTL caching and
+  allowlisted transport, the `scan` command with run/resume and JSON/text output,
+  and their tests. Verified on WSL Ubuntu with Python 3.12.16. `workspace export`
+  and POSIX signal wiring are still deferred. Header/HTML technology
+  fingerprinting belongs to Phase 5 and is not implemented yet.
 - No active scanning, subdomain, fuzzing, OSINT, or reporting modules exist yet.
   Do not claim otherwise.
 

@@ -122,7 +122,7 @@ remain deferred; cancellation is exercised through `CancellationToken`.
 
 ---
 
-## Phase 3 — Passive reconnaissance (core complete)
+## Phase 3 — Passive reconnaissance (complete)
 
 **Goal:** useful results with zero active contact with the target.
 
@@ -134,16 +134,19 @@ Modules, one commit-sized increment each:
 - [x] DNSSEC posture — `passive.dnssec`.
 - [x] SPF, DKIM, DMARC record analysis — `passive.mail`.
 - [x] RDAP registration data through IANA's free bootstrap — `passive.rdap`.
-- [ ] Reverse DNS and PTR correlation.
-- [ ] ASN and netblock lookup from public sources.
-- [ ] IP intelligence (geolocation/ASN from free endpoints, clearly attributed).
-- [ ] Public email discovery beyond published mail records.
-- [ ] Public technology intelligence (headers, public data only).
+- [x] Reverse DNS and PTR correlation — `passive.ptr`.
+- [x] ASN and netblock lookup from public sources — `passive.asn`.
+- [x] IP intelligence (geolocation/ASN from free endpoints, clearly attributed) —
+  `passive.ipintel`.
+- [x] Public email discovery beyond published mail records — `passive.emails`.
+- [x] Public technology intelligence (public DNS data only) — `passive.tech`.
+  Header/HTML fingerprinting remains part of Phase 5.
 
 Requirements:
 
 - [x] Per-provider adapters with quotas, TTL caching, timeouts, and
-  schema-validated responses for crt.sh, Wayback, and RDAP.
+  schema-validated responses for crt.sh, Wayback, RDAP, and ipwho.is; Team Cymru
+  ASN data is consumed over DNS.
 - [x] Every module reports partial results when a provider rate-limits.
 - [x] Out-of-scope assets are stored but never queued.
 - [x] Frozen fixtures for every parser; no live calls in unit tests.
@@ -152,11 +155,11 @@ Requirements:
 
 **Exit criteria:** the implemented passive suite works with no API keys; each
 module has unit tests and fixture coverage; documentation lists data sources,
-quotas, and privacy implications. The remaining modules above are still required
-before Phase 3 is fully complete.
+quotas, and privacy implications.
 
-**Status:** core complete and verified on WSL Ubuntu with Python 3.12.16. See
-[PASSIVE.md](PASSIVE.md) for the implemented modules.
+**Status:** complete and verified on WSL Ubuntu with Python 3.12.16. Eleven
+passive modules ship, none requires a key, and every parser has a frozen fixture
+or a deterministic fake. See [PASSIVE.md](PASSIVE.md).
 
 ---
 

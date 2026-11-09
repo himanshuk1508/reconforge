@@ -153,6 +153,51 @@ def test_scan_runs_a_phase3_correlation_module(tmp_path: Path, fake_dns: None) -
     assert summary["modules"][0]["status"] == "ok"
 
 
+def test_scan_runs_subdomain_bruteforce_end_to_end(
+    tmp_path: Path,
+    fake_dns: None,
+) -> None:
+    env = _create_workspace(tmp_path)
+    env.update(
+        {
+            "RECONFORGE_GLOBAL_RPS": "100",
+            "RECONFORGE_PER_HOST_RPS": "100",
+            "RECONFORGE_BURST": "100",
+        }
+    )
+    words = tmp_path / "words.txt"
+    words.write_text("www\napi\n", encoding="utf-8")
+    profile = tmp_path / "subdomain-profile.yml"
+    profile.write_text(
+        "version: 1\n"
+        "name: subdomain-integration\n"
+        "description: Brute force a tiny wordlist.\n"
+        "modules: [subdomain.bruteforce]\n"
+        "options:\n"
+        "  subdomain.bruteforce:\n"
+        f"    wordlist: {json.dumps(str(words))}\n"
+        "    include_bundled: false\n"
+        "    wildcard_filter: false\n"
+        "    permute: false\n"
+        "requires_authorization: false\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        ["--json", "scan", "example.com", "--profile", str(profile)],
+        env=env,
+    )
+
+    assert result.exit_code == 0, result.stdout + result.stderr
+    summary = json.loads(result.stdout)["scan"]
+    assert summary["status"] == "completed"
+    assert [module["module"] for module in summary["modules"]] == ["subdomain.bruteforce"]
+    assert summary["modules"][0]["status"] == "ok"
+    assert summary["assets"] >= 2
+    assert summary["findings"] >= 1
+
+
 def test_scan_denies_a_target_outside_the_workspace_scope(
     tmp_path: Path,
     fake_dns: None,

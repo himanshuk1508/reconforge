@@ -272,8 +272,21 @@ _BUILTIN_DATA: dict[str, dict[str, Any]] = {
     "safe": {
         "version": 1,
         "name": "safe",
-        "description": "Passive sources, subdomain discovery, and GET/HEAD HTTP probes.",
-        "categories": ["passive", "osint", "subdomain"],
+        "description": "Passive sources and passive subdomain discovery; no brute force.",
+        "modules": [
+            "passive.asn",
+            "passive.ct",
+            "passive.dns",
+            "passive.dnssec",
+            "passive.emails",
+            "passive.ipintel",
+            "passive.mail",
+            "passive.ptr",
+            "passive.rdap",
+            "passive.tech",
+            "passive.wayback",
+            "subdomain.passive",
+        ],
         "limits": {
             "global_rps": 2.0,
             "per_host_rps": 1.0,
@@ -283,12 +296,12 @@ _BUILTIN_DATA: dict[str, dict[str, Any]] = {
             "module_timeout_s": 600.0,
             "retries": 2,
         },
-        "requires_authorization": True,
+        "requires_authorization": False,
     },
     "standard": {
         "version": 1,
         "name": "standard",
-        "description": "Safe coverage plus active probing and bounded crawling.",
+        "description": "Safe coverage plus DNS brute force and active probing.",
         "categories": ["passive", "osint", "subdomain", "active"],
         "limits": {
             "global_rps": 5.0,

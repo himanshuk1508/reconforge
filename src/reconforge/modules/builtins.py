@@ -20,6 +20,8 @@ from reconforge.modules.passive.ptr import ReverseDnsModule
 from reconforge.modules.passive.rdap import RdapModule
 from reconforge.modules.passive.tech import TechIntelModule
 from reconforge.modules.passive.wayback import WaybackModule
+from reconforge.modules.subdomains.bruteforce import BruteForceModule
+from reconforge.modules.subdomains.passive import PassiveSubdomainsModule
 
 BUILTIN_MODULES: tuple[type[BaseModule[Any]], ...] = (
     AsnLookupModule,
@@ -33,6 +35,8 @@ BUILTIN_MODULES: tuple[type[BaseModule[Any]], ...] = (
     RdapModule,
     TechIntelModule,
     WaybackModule,
+    BruteForceModule,
+    PassiveSubdomainsModule,
 )
 
 __all__ = ["BUILTIN_MODULES"]

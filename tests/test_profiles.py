@@ -17,7 +17,7 @@ from reconforge.core.profiles import (
     load_profile_file,
     resolve_profile,
 )
-from reconforge.core.registry import ModuleRegistry
+from reconforge.core.registry import ModuleRegistry, default_registry
 from reconforge.models.enums import ModuleCategory, ModuleStatus
 from reconforge.modules.base import BaseModule
 
@@ -87,7 +87,21 @@ def test_builtin_profiles_exist_and_respect_hard_caps() -> None:
         assert profile.limits.max_concurrency <= HARD_LIMITS.max_concurrency
         assert profile.limits.global_rps <= HARD_LIMITS.global_rps
     assert BUILTIN_PROFILES["passive"].requires_authorization is False
+    assert BUILTIN_PROFILES["safe"].requires_authorization is False
+    assert BUILTIN_PROFILES["standard"].requires_authorization is True
     assert BUILTIN_PROFILES["deep"].requires_authorization is True
+
+
+def test_safe_profile_excludes_dns_brute_force() -> None:
+    safe = build_plan(default_registry(), BUILTIN_PROFILES["safe"])
+    safe_slugs = [module.slug for module in safe.modules]
+    assert "subdomain.passive" in safe_slugs
+    assert "subdomain.bruteforce" not in safe_slugs
+
+    standard = build_plan(default_registry(), BUILTIN_PROFILES["standard"])
+    standard_slugs = [module.slug for module in standard.modules]
+    assert "subdomain.passive" in standard_slugs
+    assert "subdomain.bruteforce" in standard_slugs
 
 
 def test_custom_profile_extends_builtin_and_tightens_limits() -> None:

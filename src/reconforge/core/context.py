@@ -12,6 +12,7 @@ from reconforge.models.assets import Asset
 from reconforge.models.findings import Finding
 from reconforge.net.client import ScopedHttpClient
 from reconforge.net.dns import DnsQuery
+from reconforge.net.ratelimit import HostRateLimiter
 from reconforge.providers.runtime import ProviderRuntime
 from reconforge.scope.guard import ScopeGuard
 from reconforge.scope.resolver import AddressResolver
@@ -38,6 +39,7 @@ class ExecutionContext:
     target: str | None = None
     dns: DnsQuery | None = None
     providers: ProviderRuntime | None = None
+    limiter: HostRateLimiter | None = None
     sink: ResultSink | None = None
     workspace: str | None = None
     scan_id: str | None = None

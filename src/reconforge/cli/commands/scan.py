@@ -141,6 +141,7 @@ async def _execution_context(
         cancel=CancellationToken(),
         logger=_logger,
         dns=DnsRecordClient(timeout_s=config.http.timeout_s),
+        limiter=limiter,
         providers=ProviderRuntime(
             http=provider_http,
             cache=StorageProviderCache(storage),

@@ -155,8 +155,10 @@ def test_default_registry_contains_every_builtin_module() -> None:
         "passive.rdap",
         "passive.tech",
         "passive.wayback",
+        "subdomain.bruteforce",
+        "subdomain.passive",
     ]
     for module in registry.all():
         assert module.contract_errors() == ()
-        assert module.category is ModuleCategory.PASSIVE
+        assert module.category in {ModuleCategory.PASSIVE, ModuleCategory.SUBDOMAIN}
         assert module.requires_authorization is False

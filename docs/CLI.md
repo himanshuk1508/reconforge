@@ -1,9 +1,10 @@
 # Command-Line Interface
 
 This document describes the commands that exist in the current tree. Passive
-scanning and bounded subdomain discovery are available; recursive subdomain
-enumeration, HTTP alive checks, active scanning, fuzzing, OSINT, reporting, and
-`workspace export` remain planned.
+scanning, bounded subdomain discovery (including opt-in recursion), deterministic
+merge and confidence scoring, and scope-checked HTTP alive checks are available;
+active scanning beyond that, fuzzing, OSINT, reporting, and `workspace export`
+remain planned.
 
 The entry point is the `reconforge` console script:
 
@@ -245,13 +246,18 @@ reconforge scan example.com --module passive.ct --module passive.wayback
 reconforge --json scan example.com --module passive.rdap
 reconforge scan example.com --module subdomain.passive
 reconforge scan example.com --module subdomain.bruteforce
-reconforge scan example.com --profile standard
+reconforge scan example.com -m subdomain.passive -m subdomain.merge
+reconforge scan example.com -m subdomain.bruteforce -m subdomain.alive --authorized
+reconforge scan example.com --profile standard --authorized
 reconforge scan --resume scan_abc123
 ```
 
-`safe` (the default profile) runs passive modules and `subdomain.passive` but
-does not run DNS brute force. Select `standard`/`deep` or pass
-`--module subdomain.bruteforce` to opt in to brute force.
+`safe` (the default profile) runs passive modules, `subdomain.passive`, and the
+network-free `subdomain.merge` pass but does not run DNS brute force. Select
+`standard`/`deep` or pass `--module subdomain.bruteforce` to opt in to brute
+force. `subdomain.alive` is an active module, so selecting it requires
+`--authorized`; `subdomain.merge` needs no authorization because it performs no
+network work.
 
 ## Exit codes
 
@@ -272,9 +278,10 @@ with `1` when a check fails; `scan` maps its final status to `0`, `4`, `1`, or
 
 Implemented now: `version`, `doctor`, `config show|validate|paths`,
 `workspace create|list|show|current|use|update|remove`, and `scan` with the
-eleven Phase 3 passive modules plus `subdomain.passive` and
-`subdomain.bruteforce`.
+eleven Phase 3 passive modules plus `subdomain.passive`,
+`subdomain.bruteforce`, `subdomain.merge`, and `subdomain.alive`.
 
-Not implemented yet: recursive subdomain enumeration, HTTP alive checks, active
-scanning (`active`), `osint`, `fuzz`, `report`, and `workspace export`. The help
-output intentionally describes only the available surface.
+Not implemented yet: standalone subdomain permutation/validation modules, active
+scanning beyond `subdomain.alive` (`active`), `osint`, `fuzz`, `report`, and
+`workspace export`. The help output intentionally describes only the available
+surface.

@@ -12,7 +12,7 @@ ReconForge is free and open source. It requires no paid subscriptions, no cloud
 account, and no proprietary services. Optional integrations with well-known
 reconnaissance tools are supported but never mandatory.
 
-> **Project status: Phase 4 — subdomain enumeration (partial).**
+> **Project status: Phase 4 — subdomain enumeration (complete for discovery and validation).**
 > Phase 1 delivered configuration, logging, scope enforcement, the shared
 > HTTP/DNS layer, domain models, and the `version`, `doctor`, and `config`
 > commands. Phase 2 added SQLite storage with migrations, workspaces, profile
@@ -22,10 +22,13 @@ reconnaissance tools are supported but never mandatory.
 > `passive.rdap`, `passive.ptr`, `passive.asn`, `passive.ipintel`,
 > `passive.emails`, `passive.tech`), third-party provider adapters with TTL
 > caching, and the `scan` command. Phase 4 adds `subdomain.passive` (crt.sh and
-> Wayback aggregation with DNS validation) and `subdomain.bruteforce` (bundled
-> and operator wordlists, sharded DNS resolution, wildcard filtering, and
-> bounded permutations). No module requires an API key. Recursive enumeration,
-> HTTP alive checks, active scanning, fuzzing, OSINT, and reporting remain
+> Wayback aggregation with DNS validation), `subdomain.bruteforce` (bundled and
+> operator wordlists, sharded DNS resolution, target and per-parent wildcard
+> filtering, bounded permutations, and opt-in recursion), `subdomain.merge`
+> (deterministic cross-module deduplication and confidence scoring), and
+> `subdomain.alive` (scope-checked HEAD/GET checks over assets discovered
+> earlier in the scan). No module requires an API key. Active scanning, fuzzing,
+> OSINT, reporting, and standalone permutation/validation modules remain
 > planned; see [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What works today
@@ -48,14 +51,17 @@ reconforge scan example.com --module passive.dns
 reconforge --json scan example.com --module passive.ct
 reconforge scan example.com --module subdomain.passive
 reconforge scan example.com --module subdomain.bruteforce
+reconforge scan example.com -m subdomain.bruteforce -m subdomain.alive --authorized
 ```
 
 The CLI exposes environment/configuration inspection, workspace lifecycle, the
-`scan` workflow, and bounded subdomain discovery. Recursive subdomain
-enumeration, HTTP alive checks, active scanning, fuzzing, OSINT, reporting, and
+`scan` workflow, bounded subdomain discovery (including opt-in recursion),
+deterministic merge and confidence scoring, and scope-checked HTTP alive checks.
+Active scanning beyond `subdomain.alive`, fuzzing, OSINT, reporting, and
 `workspace export` remain planned. See [docs/PASSIVE.md](docs/PASSIVE.md) for the
 passive modules and [docs/SUBDOMAINS.md](docs/SUBDOMAINS.md) for subdomain
-discovery, wildcard filtering, permutations, and limits.
+discovery, wildcard filtering, permutations, recursion, merge, alive checks, and
+limits.
 
 ---
 
@@ -103,8 +109,8 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the full security model.
 | Foundation | config, logging, scope engine, HTTP/DNS layer, module contract, CLI shell | Phase 1 complete |
 | Storage and lifecycle | SQLite migrations, workspaces, profiles, scheduler, resumable engine, audit trail, `scan` command | Phase 2 complete |
 | Passive recon | DNS records, DNSSEC, SPF/DKIM/DMARC, certificate transparency, Wayback, RDAP, reverse DNS, ASN, IP intelligence, public email discovery, technology intelligence | Phase 3 complete |
-| Subdomains | passive aggregation (crt.sh, Wayback), DNS brute force, permutations, wildcard detection and filtering, A/AAAA/CNAME validation | Phase 4 partial |
-| Subdomains, remaining | recursive enumeration, standalone permutation/validation modules, HTTP alive checks, cross-module merge and confidence scoring | Planned (Phase 4 remainder) |
+| Subdomains | passive aggregation (crt.sh, Wayback), DNS brute force, permutations, recursive enumeration, target and per-parent wildcard detection and filtering, A/AAAA/CNAME validation, deterministic merge and confidence scoring, scope-checked HTTP alive checks | Phase 4 complete |
+| Subdomains, future | standalone permutation/validation modules and shard-level resumption | Backlog |
 | Active recon | TCP connect scanning, service detection, HTTP probing, TLS analysis, crawling, screenshots, methods, headers, technology fingerprinting | Planned (Phase 5) |
 | Fuzzing | directories, files, extensions, backups, parameters, virtual hosts, APIs, Swagger/OpenAPI, GraphQL, JavaScript endpoints, recursive discovery | Planned (Phase 6) |
 | OSINT | GitHub public data, document metadata, domain/email/company intelligence, historical assets, cloud exposure indicators | Planned (Phase 7) |

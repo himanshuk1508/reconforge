@@ -87,7 +87,9 @@ against scope. HTTPS-to-HTTP downgrades are refused by default.
 | `max_concurrency` | integer | `8` | `1`–`64` |
 
 Per-host buckets are keyed by registrable domain, not by full hostname, so
-`a.example.com` and `b.example.com` share a budget.
+`a.example.com` and `b.example.com` share a budget. The same limiter is used by
+the HTTP client and by DNS brute force/recursion, so subdomain enumeration cannot
+exceed the configured request rate.
 
 ### `storage`
 

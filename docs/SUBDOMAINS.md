@@ -1,22 +1,27 @@
 # Subdomain Enumeration
 
 Phase 4 discovers subdomains **inside the scan target's tree** and validates them
-through the operator's recursive resolver. The modules in this phase never send
-HTTP traffic to the target, never run external binaries, and never query paid
-services. Every candidate is normalised and checked against the target before a
-DNS query is made; every resulting asset is stored with an explicit in-scope flag.
+through the operator's recursive resolver, with an optional scope-checked HTTP
+alive check afterwards. Discovery modules never run external binaries and never
+query paid services. Every candidate is normalised and checked against the target
+before a DNS query or HTTP request is made; every resulting asset is stored with
+an explicit in-scope flag.
 
-Two modules exist today:
+Two discovery modules, one merge pass, and one validation module exist today:
 
 | Slug | Name | Source | Target traffic |
 | --- | --- | --- | --- |
 | `subdomain.passive` | Passive subdomain aggregation | crt.sh and the Wayback Machine | None |
 | `subdomain.bruteforce` | Subdomain brute force | Bundled and operator wordlists, DNS | DNS queries only |
+| `subdomain.merge` | Merge and confidence scoring | Assets discovered earlier in the scan | None |
+| `subdomain.alive` | HTTP alive check | Assets discovered earlier in the scan | HEAD, optional GET |
 
-Both are registered by `core.registry.default_registry()`. The built-in `safe`
-profile selects passive modules plus `subdomain.passive`; `standard` and `deep`
-also select `subdomain.bruteforce`. Neither module requires authorization
-confirmation by itself, but a scan still refuses a target outside the workspace
+All four are registered by `core.registry.default_registry()`. The built-in
+`safe` profile selects passive modules plus `subdomain.passive` and
+`subdomain.merge`; `standard` and `deep` also select `subdomain.bruteforce` and
+`subdomain.alive`. The discovery and merge modules do not require authorization
+confirmation by themselves, while `subdomain.alive` is an active module and
+requires `--authorized`. Every scan still refuses a target outside the workspace
 scope.
 
 ## Candidate handling
@@ -81,6 +86,8 @@ optionally permutes the names that resolved.
 | `permute` | `true` | boolean | Generate permutations of resolved names. |
 | `permutation_depth` | `1` | 1–3 | Permutation rounds. |
 | `max_permutations` | `500` | 1–10000 | Generated-name cap. |
+| `recursive_depth` | `0` | 0–3 | Recursion rounds beneath accepted names; `0` disables. |
+| `max_recursive_candidates` | `200` | 1–5000 | Recursive candidate cap across all rounds. |
 
 Wordlists are read with a 2 MiB size cap. Blank lines, `#` comments, and lines
 with more than one token are ignored; labels are validated, case-folded, and
@@ -100,9 +107,18 @@ Before brute forcing, the module resolves several random labels such as
 - a candidate that also returns a unique address or CNAME is kept, because the
   wildcard does not explain that answer.
 
+Deeper zones are common (`*.dev.example.com`, for example), so permutation and
+recursive candidates are grouped by their immediate parent and each new parent is
+probed separately. A generated name is filtered against the zone that governs it,
+not just the target's zone. Per-parent probing is bounded to 50 parents per run;
+once that budget is spent, deeper names fall back to no parent-specific filter
+rather than issuing unbounded DNS traffic.
+
 The summary finding records whether a wildcard was detected, how many answers
-were filtered, and a bounded sample of the catch-all addresses. Detection errors
-make the result `partial`; a total failure of every probe raises a network error.
+were filtered, how many parent zones were probed, and a bounded sample of the
+catch-all addresses. Detection errors make the result `partial`; a total failure
+of every probe at the target raises a network error. A parent whose probes all
+fail contributes an error but does not abort recursion.
 
 ### Rate limiting, sharding, cancellation
 
@@ -118,7 +134,88 @@ Permutations apply prefix and suffix rules (`dev-`, `-staging`, numeric `1`/`2`)
 to the first label of each resolved name, preserving any remaining labels. They
 run for at most `permutation_depth` rounds, stop at `max_permutations`, exclude
 names already tried, and are validated through the same resolver and wildcard
-filter. This is bounded generation, not unbounded recursion.
+filter. This is bounded generation, distinct from recursive enumeration.
+
+### Recursive enumeration
+
+Recursion is opt-in and disabled by default (`recursive_depth: 0`). When enabled,
+each round takes the names accepted in the previous round and resolves every
+wordlist label beneath them (`label.api.example.com`, then
+`label.label.api.example.com`, and so on). Recursion stops when:
+
+- `recursive_depth` rounds have run (maximum 3);
+- no child resolved in the previous round;
+- the global `max_recursive_candidates` cap (maximum 5000) would be exceeded.
+
+Children are deduplicated against every name already attempted, are resolved
+through the same sharded, rate-limited path, and are filtered against the
+wildcard zone of their immediate parent. Names filtered as catch-all answers do
+not become parents in the next round. Metrics report `recursive` (accepted
+children) and `recursive_candidates` (attempted children), and the finding
+evidence carries the same values.
+
+### `subdomain.merge`
+
+A deterministic, network-free pass that consumes in-scope assets produced by
+earlier scan phases and re-emits them with merged provenance and a confidence
+score. It never opens a socket, never touches DNS, and does not require
+authorization confirmation by itself. It runs in the `active` category phase,
+after passive and subdomain discovery.
+
+The engine already deduplicates assets by kind and normalized value before the
+phase starts, unioning the `module_sources`, `addresses`, `cnames`, and `sources`
+reported for each name. The merge module then:
+
+- keeps only in-scope `domain`, `subdomain`, and `host` assets that equal the
+  target or sit below it;
+- annotates each one with its contributing `module_sources`, a `confidence`
+  value, and `merged: true`;
+- assigns confidence from the available evidence:
+  - `high` when at least two modules independently reported the name;
+  - `medium` when one module reported it and DNS evidence exists (an address or
+    CNAME);
+  - `low` otherwise;
+- emits one aggregate finding with per-confidence counts, the contributing
+  module list, and a bounded sample of merged hosts.
+
+Scoring is a pure function of the stored evidence, so re-running a scan over the
+same inputs produces the same confidence values. The module returns `skipped`
+when no eligible assets exist.
+
+| Key | Default | Bounds | Meaning |
+| --- | --- | --- | --- |
+| `max_hosts` | `5000` | 1–50000 | Merged hosts emitted per run. |
+| `sample_size` | `50` | 1–500 | Hosts included in the finding sample. |
+
+### `subdomain.alive`
+
+An optional active check that consumes in-scope `domain`, `subdomain`, and `host`
+assets produced by earlier modules in the same scan. The engine runs modules in
+category phases, so passive and subdomain discovery complete before `active`
+modules start, and the discovered assets are injected through
+`ExecutionContext.known_assets`. The module:
+
+- keeps only assets marked `in_scope` that equal the target or sit below it;
+- sends `HEAD` first, falling back to `GET` only for `405`/`501` responses;
+- tries the configured schemes in order (default `https`, then `http`);
+- records the final URL, status code, redirect chain, and elapsed time;
+- never crawls, never submits credentials, and never sends a state-changing
+  request;
+- returns `skipped` when no eligible assets exist, and `partial` when some hosts
+  answer and others fail.
+
+| Key | Default | Bounds | Meaning |
+| --- | --- | --- | --- |
+| `max_hosts` | `50` | 1–1000 | In-scope hosts probed per run. |
+| `concurrency` | `5` | 1–50 | Concurrent host probes. |
+| `schemes` | `["https", "http"]` | `http`, `https` | Schemes tried in order. |
+| `use_head` | `true` | boolean | Use `HEAD` for the first request. |
+| `fallback_get` | `true` | boolean | Retry `405`/`501` with `GET`. |
+| `max_redirects` | `3` | 0–10 | Redirects followed per request. |
+
+Every request goes through the shared scope-checked HTTP client, so each redirect
+hop is re-validated. The module requires authorization confirmation because it
+contacts the target.
 
 ## Running the modules
 
@@ -133,10 +230,17 @@ reconforge scan example.com --module subdomain.passive
 # Brute force only.
 reconforge scan example.com --module subdomain.bruteforce
 
-# The default safe profile: passive modules + passive aggregation, no brute force.
+# Passive discovery, then merge duplicate names and score confidence.
+reconforge scan example.com -m subdomain.passive -m subdomain.merge
+
+# Brute force, then check which discovered names answer over HTTP.
+reconforge scan example.com -m subdomain.bruteforce -m subdomain.alive --authorized
+
+# The default safe profile: passive modules, passive aggregation, and merge;
+# no brute force.
 reconforge scan example.com
 
-# The standard profile includes brute force and requires --authorized.
+# The standard profile includes brute force and alive checks; it requires --authorized.
 reconforge scan example.com --profile standard --authorized
 ```
 
@@ -146,7 +250,7 @@ Module options are set per profile. For example:
 version: 1
 name: subdomain-lab
 description: Bounded brute force for an authorized lab.
-modules: [subdomain.bruteforce]
+modules: [subdomain.bruteforce, subdomain.alive]
 options:
   subdomain.bruteforce:
     wordlist: /path/to/names.txt
@@ -155,31 +259,36 @@ options:
     wildcard_filter: true
     permutation_depth: 1
     max_permutations: 100
-requires_authorization: false
+    recursive_depth: 1
+    max_recursive_candidates: 100
+  subdomain.alive:
+    max_hosts: 25
+    concurrency: 5
+requires_authorization: true
 ```
 
 ```bash
-reconforge scan example.com --profile subdomain-lab.yml
+reconforge scan example.com --profile subdomain-lab.yml --authorized
 ```
 
 ## Current limitations
 
-Phase 4 is **partially implemented**. The following deliverables from
-[ROADMAP.md](ROADMAP.md) are not available yet and must not be claimed:
+Phase 4 is complete for the deliverables listed in [ROADMAP.md](ROADMAP.md).
+The following are known limitations and must not be claimed:
 
-- recursive enumeration beneath discovered subdomains;
-- a standalone permutation or validation module;
-- an optional HTTP alive check;
-- cross-module deterministic merge and confidence scoring;
-- engine-level asset injection so a later phase consumes assets produced by an
-  earlier module;
+- permutations and validation run inside `subdomain.bruteforce`; there are no
+  standalone permutation or validation modules;
 - shard-level resumption. The engine checkpoints after each module completes, so
   an interrupted brute-force run restarts that module.
 
-The two modules are deliberately self-contained and idempotent. `subdomain.passive`
-overlaps `passive.ct` and `passive.wayback` in the sources it queries, but it
-performs its own target-tree filtering and DNS validation and does not consume
-their stored results.
+The discovery modules are deliberately self-contained and idempotent.
+`subdomain.passive` overlaps `passive.ct` and `passive.wayback` in the sources it
+queries, but it performs its own target-tree filtering and DNS validation and
+does not consume their stored results. `subdomain.merge` and `subdomain.alive`
+both run in the `active` phase, so neither sees the other's output during a scan;
+merge does not consume the HTTP assets alive produces. Merge annotates discovery
+output; it does not replace per-module findings, and the engine still stores each
+module's own results.
 
 ## Related documentation
 

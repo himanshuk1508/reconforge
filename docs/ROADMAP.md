@@ -175,25 +175,32 @@ Deliverables:
   sharded and bounded (`subdomain.bruteforce`).
 - [x] Permutation generation with configurable depth and alteration rules
   (inside brute force).
-- [ ] Recursive enumeration with strict depth and result caps.
-- [x] Wildcard DNS detection and filtering (multiple probe labels).
+- [x] Recursive enumeration with strict depth and result caps
+  (`recursive_depth`, `max_recursive_candidates`).
+- [x] Wildcard DNS detection and filtering (multiple probe labels, including
+  per-parent zones for deeper names).
 - [x] DNS validation: A/AAAA/CNAME resolution, deduplication, scope tagging.
-- [ ] Optional HTTP alive check via the shared client (scope-validated).
-- [ ] Deterministic cross-module merge and confidence scoring.
-- [ ] Engine-level asset injection so later modules consume earlier results.
+- [x] Optional HTTP alive check via the shared client (scope-validated,
+  `subdomain.alive`).
+- [x] Deterministic cross-module merge and confidence scoring
+  (`subdomain.merge`).
+- [x] Engine-level asset injection so later modules consume earlier results
+  (category phase barriers and `ExecutionContext.known_assets`).
 
 **Exit criteria:** wildcard domains do not poison results; brute force respects
 rate limits and cancels cleanly; integration test covers discovery → validation
 → storage.
 
-**Status:** partially complete and verified on WSL Ubuntu with Python 3.12.16.
-`subdomain.passive` and `subdomain.bruteforce` ship with unit tests, a wildcard
-filter test, rate-limit and cancellation tests, and a CLI integration test that
-discovers, validates, and stores assets. The built-in `safe` profile includes
-passive aggregation but not DNS brute force; `standard` and `deep` include both.
-Recursive enumeration, the optional HTTP alive check, standalone
-validation/permutation modules, and cross-module merging are not implemented.
-See [SUBDOMAINS.md](SUBDOMAINS.md).
+**Status:** complete for the discovery, merge, and validation workflow, and
+verified on WSL Ubuntu with Python 3.12.16. `subdomain.passive`,
+`subdomain.bruteforce`, `subdomain.merge`, and `subdomain.alive` ship with unit
+tests, target and per-parent wildcard filter tests, recursion cap tests,
+rate-limit and cancellation tests, engine phase injection and provenance merge
+tests, and CLI integration tests that cover discovery → validation → storage and
+discovery → alive checks. The built-in `safe` profile includes passive
+aggregation and merge but not DNS brute force; `standard` and `deep` include
+discovery, alive checks, and merge. Standalone validation/permutation modules
+remain future work. See [SUBDOMAINS.md](SUBDOMAINS.md).
 
 ---
 

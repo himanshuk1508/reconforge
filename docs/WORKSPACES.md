@@ -130,8 +130,9 @@ contents.
 ## Current limitations
 
 - `workspace export` is planned with the reporting work.
-- The CLI `scan` command consumes a workspace and its stored scope; active
-  scanning, subdomain enumeration, and reporting modules are not implemented yet.
+- The CLI `scan` command consumes a workspace and its stored scope; passive,
+  subdomain discovery, `subdomain.merge`, and `subdomain.alive` modules are
+  implemented, while broader active scanning and reporting are not.
 - Renaming a workspace is not supported; create a new one and update the scope.
 - There is no multi-user access control. Database and file permissions are the
   local protection boundary.

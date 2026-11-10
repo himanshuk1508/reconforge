@@ -174,6 +174,15 @@ Phase ordering is strict for `scan` profiles. Single-purpose commands
 (`passive`, `active`, ...) run only their own phase but still share storage and
 scope.
 
+The engine groups planned modules by `ModuleCategory` into sequential phases. A
+phase completes and persists before the next begins, so later phases can read
+earlier results. After each phase the engine builds a deduplicated asset set from
+both returned and streamed assets and injects it through
+`ExecutionContext.known_assets`. Same-phase modules do not see each other's
+assets. Two modules consume this contract: `subdomain.merge` deduplicates and
+scores the earlier-phase host assets, and `subdomain.alive` probes only in-scope
+`domain`, `subdomain`, and `host` assets that sit at or below the scan target.
+
 ---
 
 ## 6. Module contract
@@ -412,8 +421,9 @@ transport (`subdomain.passive`) or resolve wordlist candidates through
 rejected unless they sit strictly below the scan target. Brute force uses the
 scan's shared `HostRateLimiter`, processes candidates in cancellation-aware
 shards, and detects wildcard zones with several random probe labels before
-discarding answers that only repeat the catch-all set. See
-[SUBDOMAINS.md](SUBDOMAINS.md).
+discarding answers that only repeat the catch-all set. `subdomain.merge` is
+network-free: it consumes the injected asset set, unions provenance, and scores
+confidence deterministically. See [SUBDOMAINS.md](SUBDOMAINS.md).
 
 Screenshots (Phase 5) use Playwright in a subprocess/worker with the same scope
 guard and a hard navigation timeout. Playwright is an optional extra; absence
@@ -573,8 +583,8 @@ database that stores the workspace index.
 | Profile | Modules | Network posture |
 | --- | --- | --- |
 | `passive` | passive + osint only | low rate, no active requests to target |
-| `safe` | passive modules + `subdomain.passive` | 2 rps, no brute force |
-| `standard` | safe coverage + DNS brute force + active modules | 5 rps, concurrency 8 |
+| `safe` | passive modules + `subdomain.passive` + `subdomain.merge` | 2 rps, no brute force |
+| `standard` | safe coverage + DNS brute force + active checks | 5 rps, concurrency 8 |
 | `deep` | standard + fuzzing + recursion | explicit opt-in, higher caps still bounded |
 
 Profiles are data, not code: a YAML mapping of module slugs, options, and limit
@@ -760,7 +770,8 @@ reconforge/
 │       │   │                     # certificates.py, wayback.py, rdap.py,
 │       │   │                     # ptr.py, asn.py, ip_intel.py, emails.py,
 │       │   │                     # tech.py
-│       │   ├── subdomains/       # passive.py, bruteforce.py, _shared.py
+│       │   ├── subdomains/       # passive.py, bruteforce.py, merge.py,
+│       │   │                     # alive.py, _shared.py
 │       │   ├── active/           # ports.py, http_probe.py, tls.py, crawl.py,
 │       │   │                     # headers.py, tech.py, methods.py, screenshots.py
 │       │   ├── fuzz/             # discovery.py, backups.py, params.py,

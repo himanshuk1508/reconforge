@@ -194,16 +194,22 @@ A change is done only when all of the following are true:
   and their tests. Verified on WSL Ubuntu with Python 3.12.16. `workspace export`
   and POSIX signal wiring are still deferred. Header/HTML technology
   fingerprinting belongs to Phase 5 and is not implemented yet.
-- **Phase 4 (partial):** `subdomain.passive` aggregates names from crt.sh and
-  the Wayback Machine and validates them through DNS; `subdomain.bruteforce`
-  resolves bundled or operator wordlists in cancellation-aware shards, detects
-  and filters wildcard zones, and validates bounded permutations. Both use the
-  shared rate limiter, emit subdomain/IP/CNAME assets, and have unit plus CLI
-  integration coverage. Verified on WSL Ubuntu with Python 3.12.16. Recursive
-  enumeration, HTTP alive checks, standalone validation/permutation modules, and
-  cross-module merge or engine asset injection are **not implemented**.
-- No active scanning, fuzzing, OSINT, or reporting modules exist yet. Do not
-  claim otherwise.
+- **Phase 4 (complete for discovery and validation):** `subdomain.passive`
+  aggregates names from crt.sh and the Wayback Machine and validates them through
+  DNS; `subdomain.bruteforce` resolves bundled or operator wordlists in
+  cancellation-aware shards, detects target and per-parent wildcard zones, and
+  validates bounded permutations and opt-in recursive enumeration;
+  `subdomain.merge` deterministically deduplicates earlier-phase assets and
+  scores confidence from module overlap and DNS evidence; `subdomain.alive`
+  performs scope-checked HEAD/GET checks over in-scope assets discovered earlier
+  in the scan. The engine groups modules by category into sequential phases and
+  injects earlier-phase assets through `ExecutionContext.known_assets`. All four
+  use the shared rate limiter where applicable and have unit, engine, and CLI
+  integration coverage. Verified on WSL Ubuntu with Python 3.12.16. Standalone
+  validation/permutation modules and shard-level resumption are **not
+  implemented**.
+- No active scanning beyond `subdomain.alive`, fuzzing, OSINT, or reporting
+  modules exist yet. Do not claim otherwise.
 
 See `docs/ROADMAP.md` for the full sequence and `docs/ARCHITECTURE.md` for the
 design the implementation must follow.

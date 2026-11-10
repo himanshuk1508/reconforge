@@ -41,6 +41,7 @@ class ExecutionContext:
     providers: ProviderRuntime | None = None
     limiter: HostRateLimiter | None = None
     sink: ResultSink | None = None
+    known_assets: tuple[Asset, ...] = ()
     workspace: str | None = None
     scan_id: str | None = None
 

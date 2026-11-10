@@ -49,6 +49,8 @@ class ProbeConfig:
 
 
 SEEN_CONTEXT: list[tuple[str | None, str | None]] = []
+SEEN_KNOWN: list[tuple[str, ...]] = []
+SEEN_SOURCES: list[dict[str, tuple[str, ...]]] = []
 FLAKY_CALLS = 0
 CANCEL_STARTED = asyncio.Event()
 
@@ -64,7 +66,13 @@ class PassiveDns(BaseModule[ProbeConfig]):
     async def run(self, ctx: ExecutionContext, config: ProbeConfig) -> ModuleResult:
         SEEN_CONTEXT.append((ctx.workspace, ctx.scan_id))
         assert ctx.sink is not None
-        ctx.sink.emit_asset(Asset.create(AssetKind.SUBDOMAIN, "stream.example.com"))
+        ctx.sink.emit_asset(
+            Asset.create(
+                AssetKind.SUBDOMAIN,
+                "stream.example.com",
+                attributes={"source": self.slug},
+            )
+        )
         now = utc_now()
         return ModuleResult.ok(
             module=self.slug,
@@ -86,6 +94,32 @@ class PassiveDns(BaseModule[ProbeConfig]):
                 ),
             ),
             metrics={"requests": 1},
+        )
+
+
+class DuplicateProbe(BaseModule[ProbeConfig]):
+    name = "Duplicate Probe"
+    slug = "passive.duplicate"
+    description = "Emits a host already seen by another passive module."
+    category = ModuleCategory.PASSIVE
+    config_type = ProbeConfig
+    requires_network = True
+
+    async def run(self, ctx: ExecutionContext, config: ProbeConfig) -> ModuleResult:
+        now = utc_now()
+        return ModuleResult.ok(
+            module=self.slug,
+            category=self.category,
+            target="example.com",
+            started_at=now,
+            finished_at=now,
+            assets=(
+                Asset.create(
+                    AssetKind.SUBDOMAIN,
+                    "stream.example.com",
+                    attributes={"source": self.slug},
+                ),
+            ),
         )
 
 
@@ -209,6 +243,34 @@ class BadContractModule(BaseModule[ProbeConfig]):
         )
 
 
+class KnownAssetsProbe(BaseModule[ProbeConfig]):
+    name = "Known Assets Probe"
+    slug = "active.known"
+    description = "Records assets emitted by earlier phases."
+    category = ModuleCategory.ACTIVE
+    config_type = ProbeConfig
+    requires_network = True
+
+    async def run(self, ctx: ExecutionContext, config: ProbeConfig) -> ModuleResult:
+        SEEN_KNOWN.append(tuple(sorted(asset.value for asset in ctx.known_assets)))
+        SEEN_SOURCES.append(
+            {
+                asset.value: tuple(
+                    str(source) for source in asset.attributes.get("module_sources", ())
+                )
+                for asset in ctx.known_assets
+            }
+        )
+        now = utc_now()
+        return ModuleResult.ok(
+            module=self.slug,
+            category=self.category,
+            target="example.com",
+            started_at=now,
+            finished_at=now,
+        )
+
+
 class SkippedModule(BaseModule[ProbeConfig]):
     name = "Skipped"
     slug = "passive.skipped"
@@ -231,6 +293,8 @@ class SkippedModule(BaseModule[ProbeConfig]):
 @pytest.fixture(autouse=True)
 def reset_module_state() -> None:
     SEEN_CONTEXT.clear()
+    SEEN_KNOWN.clear()
+    SEEN_SOURCES.clear()
     global FLAKY_CALLS
     FLAKY_CALLS = 0
     CANCEL_STARTED.clear()
@@ -240,12 +304,14 @@ def _registry() -> ModuleRegistry:
     return ModuleRegistry(
         [
             PassiveDns,
+            DuplicateProbe,
             ActiveProbe,
             FailingModule,
             FlakyModule,
             SlowModule,
             CancelModule,
             BadContractModule,
+            KnownAssetsProbe,
             SkippedModule,
         ]
     )
@@ -375,6 +441,49 @@ async def test_run_persists_results_audit_and_checkpoint(storage: Storage) -> No
         "module.completed",
         "scan.completed",
     } <= actions
+
+
+async def test_engine_injects_earlier_phase_assets(storage: Storage) -> None:
+    scope = make_scope()
+    workspace = await _workspace(storage, scope)
+    engine = ScanEngine(storage, _registry())
+
+    summary = await engine.run(
+        ScanRequest(
+            workspace_id=workspace.id,
+            workspace_slug=workspace.slug,
+            target="example.com",
+            profile=_profile(["passive.dns", "active.known"]),
+            scope=scope,
+        ),
+        _context(),
+    )
+
+    assert summary.status is ScanStatus.COMPLETED
+    assert SEEN_KNOWN == [("example.com", "stream.example.com")]
+
+
+async def test_engine_merges_asset_sources_across_modules(storage: Storage) -> None:
+    scope = make_scope()
+    workspace = await _workspace(storage, scope)
+    engine = ScanEngine(storage, _registry())
+
+    summary = await engine.run(
+        ScanRequest(
+            workspace_id=workspace.id,
+            workspace_slug=workspace.slug,
+            target="example.com",
+            profile=_profile(["passive.dns", "passive.duplicate", "active.known"]),
+            scope=scope,
+        ),
+        _context(),
+    )
+
+    assert summary.status is ScanStatus.COMPLETED
+    assert SEEN_SOURCES[-1]["stream.example.com"] == (
+        "passive.dns",
+        "passive.duplicate",
+    )
 
 
 async def test_run_records_scope_denial_audit(storage: Storage) -> None:

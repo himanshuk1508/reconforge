@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import dataclasses
 import logging
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -25,7 +25,7 @@ from reconforge.core.errors import (
 from reconforge.core.ids import new_id
 from reconforge.core.profiles import PlannedModule, Profile, ScanPlan, build_plan
 from reconforge.core.registry import ModuleRegistry
-from reconforge.core.scheduler import ScheduledTask, Scheduler, SchedulerReport, TaskOutcome
+from reconforge.core.scheduler import ScheduledTask, Scheduler, TaskOutcome
 from reconforge.core.time import to_iso, utc_now
 from reconforge.models.assets import Asset
 from reconforge.models.enums import ModuleCategory, ModuleStatus, ScanStatus
@@ -308,8 +308,12 @@ class ScanEngine:
         findings_total = scan.checkpoint.findings
         pending = [module for module in plan.modules if module.slug not in skip]
         summaries: list[ModuleSummary] = []
+        known_assets: dict[str, Asset] = {}
+        cancelled = False
 
-        if pending:
+        for phase in _phase_groups(pending):
+            if cancelled:
+                break
             scheduler = Scheduler(
                 max_concurrency=plan.profile.limits.max_concurrency,
                 backoff_s=0.05,
@@ -318,86 +322,95 @@ class ScanEngine:
             tasks = [
                 ScheduledTask(
                     name=module.slug,
-                    run=self._runner(context, scan, request, module),
+                    run=self._runner(
+                        context,
+                        scan,
+                        request,
+                        module,
+                        known_assets=tuple(known_assets.values()),
+                    ),
                     timeout_s=module.timeout_s,
                     retries=plan.profile.limits.retries,
                 )
-                for module in pending
+                for module in phase
             ]
             report = await scheduler.run(tasks)
-        else:
-            report = SchedulerReport(outcomes=())
+            cancelled = cancelled or report.cancelled
 
-        for planned, outcome in zip(pending, report.outcomes, strict=True):
-            result, execution = self._result_from_outcome(
-                planned.slug, planned.category, request.target, outcome
-            )
-            counts = await self._storage.persist_module_result(
-                workspace_id=scan.workspace_id,
-                scan_id=scan.id,
-                result=result,
-                assets=execution.assets if execution else (),
-                findings=execution.findings if execution else (),
-            )
+            for planned, outcome in zip(phase, report.outcomes, strict=True):
+                result, execution = self._result_from_outcome(
+                    planned.slug, planned.category, request.target, outcome
+                )
+                counts = await self._storage.persist_module_result(
+                    workspace_id=scan.workspace_id,
+                    scan_id=scan.id,
+                    result=result,
+                    assets=execution.assets if execution else (),
+                    findings=execution.findings if execution else (),
+                )
+                if execution is not None:
+                    for asset in (*execution.result.assets, *execution.assets):
+                        key = asset.dedupe_key
+                        known_assets[key] = _merge_known_asset(known_assets.get(key), asset)
 
-            if (
-                not outcome.cancelled
-                and result.status is not ModuleStatus.ERROR
-                and planned.slug not in completed
-            ):
-                completed.append(planned.slug)
-            assets_total = await self._storage.count_assets(scan.workspace_id)
-            findings_total = await self._storage.count_findings(scan.workspace_id)
-            await self._storage.save_checkpoint(
-                scan.id,
-                ScanCheckpoint(
-                    completed=tuple(completed),
-                    assets=assets_total,
-                    findings=findings_total,
-                ),
-            )
+                if (
+                    not outcome.cancelled
+                    and result.status is not ModuleStatus.ERROR
+                    and planned.slug not in completed
+                ):
+                    completed.append(planned.slug)
+                assets_total = await self._storage.count_assets(scan.workspace_id)
+                findings_total = await self._storage.count_findings(scan.workspace_id)
+                await self._storage.save_checkpoint(
+                    scan.id,
+                    ScanCheckpoint(
+                        completed=tuple(completed),
+                        assets=assets_total,
+                        findings=findings_total,
+                    ),
+                )
 
-            summary = ModuleSummary(
-                module=planned.slug,
-                category=planned.category,
-                status=result.status,
-                assets=counts.assets,
-                findings=counts.findings,
-                attempts=outcome.attempts,
-                duration_s=outcome.duration_s,
-                error=_first_error(result),
-            )
-            summaries.append(summary)
-            await self._audit(
-                "module.cancelled"
-                if outcome.cancelled
-                else "module.completed"
-                if result.status is not ModuleStatus.ERROR
-                else "module.failed",
-                scan=scan,
-                target=request.target,
-                decision=result.status.value,
-                detail={
-                    "module": planned.slug,
-                    "assets": counts.assets,
-                    "findings": counts.findings,
-                    "duration_s": round(outcome.duration_s, 3),
-                    "attempts": outcome.attempts,
-                },
-            )
-            _logger.info(
-                "module finished",
-                extra={
-                    "scan_id": scan.id,
-                    "module_slug": planned.slug,
-                    "status": result.status.value,
-                    "assets": counts.assets,
-                    "findings": counts.findings,
-                },
-            )
+                summary = ModuleSummary(
+                    module=planned.slug,
+                    category=planned.category,
+                    status=result.status,
+                    assets=counts.assets,
+                    findings=counts.findings,
+                    attempts=outcome.attempts,
+                    duration_s=outcome.duration_s,
+                    error=_first_error(result),
+                )
+                summaries.append(summary)
+                await self._audit(
+                    "module.cancelled"
+                    if outcome.cancelled
+                    else "module.completed"
+                    if result.status is not ModuleStatus.ERROR
+                    else "module.failed",
+                    scan=scan,
+                    target=request.target,
+                    decision=result.status.value,
+                    detail={
+                        "module": planned.slug,
+                        "assets": counts.assets,
+                        "findings": counts.findings,
+                        "duration_s": round(outcome.duration_s, 3),
+                        "attempts": outcome.attempts,
+                    },
+                )
+                _logger.info(
+                    "module finished",
+                    extra={
+                        "scan_id": scan.id,
+                        "module_slug": planned.slug,
+                        "status": result.status.value,
+                        "assets": counts.assets,
+                        "findings": counts.findings,
+                    },
+                )
 
         finished_at = utc_now()
-        status, error = _final_status(summaries, report.cancelled, len(skip) > 0)
+        status, error = _final_status(summaries, cancelled, len(skip) > 0)
         await self._storage.finish_scan(scan.id, status, finished_at=finished_at, error=error)
         await self._audit(
             "scan.completed",
@@ -408,7 +421,7 @@ class ScanEngine:
                 "assets": assets_total,
                 "findings": findings_total,
                 "modules": len(summaries),
-                "cancelled": report.cancelled,
+                "cancelled": cancelled,
             },
         )
         return ScanSummary(
@@ -428,6 +441,8 @@ class ScanEngine:
         scan: ScanRecord,
         request: ScanRequest,
         planned: PlannedModule,
+        *,
+        known_assets: tuple[Asset, ...] = (),
     ) -> Callable[[], Awaitable[_ModuleExecution]]:
         async def run_module() -> _ModuleExecution:
             module_class = self._registry.get(planned.slug)
@@ -438,6 +453,7 @@ class ScanEngine:
                 workspace=request.workspace_slug,
                 scan_id=scan.id,
                 sink=sink,
+                known_assets=known_assets,
             )
             result = await module_class().run(module_context, planned.config)
             return _ModuleExecution(
@@ -522,6 +538,67 @@ class ScanEngine:
             scan_id=scan.id,
             **kwargs,
         )
+
+
+def _phase_groups(
+    modules: Sequence[PlannedModule],
+) -> Iterable[tuple[PlannedModule, ...]]:
+    """Yield contiguous category groups so later phases can read earlier assets."""
+
+    groups: dict[ModuleCategory, list[PlannedModule]] = {}
+    order: list[ModuleCategory] = []
+    for module in modules:
+        if module.category not in groups:
+            groups[module.category] = []
+            order.append(module.category)
+        groups[module.category].append(module)
+    for category in order:
+        yield tuple(groups[category])
+
+
+def _merge_known_asset(existing: Asset | None, incoming: Asset) -> Asset:
+    """Merge duplicate assets so later modules see every source and record.
+
+    The engine deduplicates by kind and normalized value. Without attribute
+    merging, a name discovered by two modules would reach the next phase with
+    only the first module's ``source`` and would lose the overlap that drives
+    confidence scoring.
+    """
+
+    if existing is None:
+        return incoming
+    attributes = dict(existing.attributes)
+    sources = _asset_sources(existing) | _asset_sources(incoming)
+    if sources:
+        attributes["module_sources"] = sorted(sources)
+    for key in ("addresses", "cnames"):
+        values = _string_list(existing.attributes.get(key)) + _string_list(
+            incoming.attributes.get(key)
+        )
+        if values:
+            attributes[key] = list(dict.fromkeys(values))
+    data_sources = _string_list(existing.attributes.get("sources")) + _string_list(
+        incoming.attributes.get("sources")
+    )
+    if data_sources:
+        attributes["sources"] = list(dict.fromkeys(data_sources))
+    return dataclasses.replace(existing, attributes=attributes)
+
+
+def _asset_sources(asset: Asset) -> set[str]:
+    sources = set(_string_list(asset.attributes.get("module_sources")))
+    single = asset.attributes.get("source")
+    if isinstance(single, str) and single:
+        sources.add(single)
+    return sources
+
+
+def _string_list(value: object) -> list[str]:
+    if isinstance(value, str):
+        return [value] if value else []
+    if isinstance(value, list | tuple | set | frozenset):
+        return [item for item in value if isinstance(item, str) and item]
+    return []
 
 
 def _module_error(error: BaseException) -> ModuleError:

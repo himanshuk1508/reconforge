@@ -104,6 +104,15 @@ class ScopeMatcher:
             )
         return ScopeDecision.allow()
 
+    def check_port(self, port: int) -> ScopeDecision:
+        """Check a TCP/UDP port against the optional port allowlist."""
+
+        if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+            return ScopeDecision.deny(DenialReason.INVALID_TARGET, f"invalid port: {port!r}")
+        if self._allow_ports is not None and port not in self._allow_ports:
+            return ScopeDecision.deny(DenialReason.PORT_NOT_ALLOWED, f"port {port} is not allowed")
+        return ScopeDecision.allow()
+
     def check_domain(self, host: str) -> ScopeDecision:
         try:
             normalized = normalize_domain(host)
@@ -192,8 +201,9 @@ class ScopeMatcher:
             return method_decision
 
         port = parsed.port or (443 if parsed.scheme == "https" else 80)
-        if self._allow_ports is not None and port not in self._allow_ports:
-            return ScopeDecision.deny(DenialReason.PORT_NOT_ALLOWED, f"port {port} is not allowed")
+        port_decision = self.check_port(port)
+        if not port_decision.allowed:
+            return port_decision
 
         if not parsed.hostname:
             return ScopeDecision.deny(DenialReason.INVALID_TARGET, "URL has no host")

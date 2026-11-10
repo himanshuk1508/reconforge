@@ -134,6 +134,19 @@ def test_method_checks() -> None:
     assert scope.check_method("  ").reason is DenialReason.INVALID_TARGET
 
 
+def test_port_checks_use_the_optional_allowlist() -> None:
+    restricted = matcher(make_scope(ports=(443, 8443)))
+    assert restricted.check_port(443).allowed
+    denied = restricted.check_port(80)
+    assert denied.allowed is False
+    assert denied.reason is DenialReason.PORT_NOT_ALLOWED
+    assert restricted.check_port(0).reason is DenialReason.INVALID_TARGET
+    assert restricted.check_port(True).reason is DenialReason.INVALID_TARGET
+
+    unrestricted = matcher(make_scope())
+    assert unrestricted.check_port(8080).allowed
+
+
 def test_scheme_port_and_method_url_checks() -> None:
     scope = matcher(make_scope(ports=(443,), schemes=("https",), methods=("GET",)))
     assert scope.check_url("https://example.com/path").allowed

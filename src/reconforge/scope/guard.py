@@ -65,6 +65,13 @@ class ScopeGuard:
     async def require_host(self, host: str) -> tuple[Address, ...]:
         return await self._resolver.resolve(host)
 
+    def require_port(self, port: int) -> None:
+        """Validate a port before opening a non-HTTP connection."""
+
+        decision = self.matcher.check_port(port)
+        if not decision.allowed:
+            raise denial_to_violation(decision, f"port {port}")
+
 
 __all__ = [
     "Address",

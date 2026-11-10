@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from reconforge.modules.active.ports import ActivePortsModule
 from reconforge.modules.base import BaseModule
 from reconforge.modules.passive.asn import AsnLookupModule
 from reconforge.modules.passive.certificates import CertificateTransparencyModule
@@ -26,6 +27,7 @@ from reconforge.modules.subdomains.merge import SubdomainMergeModule
 from reconforge.modules.subdomains.passive import PassiveSubdomainsModule
 
 BUILTIN_MODULES: tuple[type[BaseModule[Any]], ...] = (
+    ActivePortsModule,
     AsnLookupModule,
     CertificateTransparencyModule,
     DnsRecordsModule,

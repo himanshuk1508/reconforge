@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
 from reconforge.config.schema import AppConfig
@@ -12,6 +12,7 @@ from reconforge.models.assets import Asset
 from reconforge.models.findings import Finding
 from reconforge.net.client import ScopedHttpClient
 from reconforge.net.dns import DnsQuery
+from reconforge.net.ports import TcpConnector
 from reconforge.net.ratelimit import HostRateLimiter
 from reconforge.providers.runtime import ProviderRuntime
 from reconforge.scope.guard import ScopeGuard
@@ -41,6 +42,7 @@ class ExecutionContext:
     providers: ProviderRuntime | None = None
     limiter: HostRateLimiter | None = None
     sink: ResultSink | None = None
+    tcp: TcpConnector = field(default_factory=TcpConnector)
     known_assets: tuple[Asset, ...] = ()
     workspace: str | None = None
     scan_id: str | None = None

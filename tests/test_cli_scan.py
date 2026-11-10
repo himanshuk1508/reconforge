@@ -17,6 +17,8 @@ from reconforge.cli.commands import scan as scan_commands
 from reconforge.cli.main import app
 from reconforge.net.client import HttpResult
 from reconforge.net.dns import DnsRecord
+from reconforge.net.ports import TcpProbe, TcpState
+from tests.support import FakeResolver
 
 runner = CliRunner()
 
@@ -40,6 +42,18 @@ class FakeDnsRecordClient:
         if rdtype == "MX":
             return (DnsRecord("MX", "mail.example.com", priority=10),)
         return ()
+
+
+class FakeTcpClient:
+    """Answers the configured port as open and everything else as closed."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, int]] = []
+
+    async def connect(self, address: str, port: int, *, timeout_s: float) -> TcpProbe:
+        self.calls.append((address, port))
+        state = TcpState.OPEN if port == 443 else TcpState.CLOSED
+        return TcpProbe(address, port, state)
 
 
 class FakeHttpClient:
@@ -211,6 +225,48 @@ def test_scan_runs_subdomain_bruteforce_end_to_end(
     assert summary["modules"][0]["status"] == "ok"
     assert summary["assets"] >= 2
     assert summary["findings"] >= 1
+
+
+def test_scan_runs_active_port_scan(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    env = _create_workspace(tmp_path)
+    tcp = FakeTcpClient()
+    monkeypatch.setattr(scan_commands, "TcpConnector", lambda: tcp)
+    monkeypatch.setattr(
+        scan_commands,
+        "DnsAddressResolver",
+        lambda **kwargs: FakeResolver({"example.com": ["93.184.216.34"]}),
+    )
+    profile = tmp_path / "active-ports.yml"
+    profile.write_text(
+        "version: 1\n"
+        "name: active-ports\n"
+        "description: Probe two TCP ports on the scan target.\n"
+        "modules: [active.ports]\n"
+        "options:\n"
+        "  active.ports:\n"
+        "    ports: [80, 443]\n"
+        "    max_hosts: 1\n"
+        "requires_authorization: true\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        ["--json", "scan", "example.com", "--profile", str(profile), "--authorized"],
+        env=env,
+    )
+
+    assert result.exit_code == 0, result.stdout + result.stderr
+    summary = json.loads(result.stdout)["scan"]
+    assert summary["status"] == "completed"
+    assert [module["module"] for module in summary["modules"]] == ["active.ports"]
+    assert summary["modules"][0]["status"] == "ok"
+    assert summary["modules"][0]["assets"] == 1
+    assert summary["findings"] >= 1
+    assert tcp.calls == [("93.184.216.34", 80), ("93.184.216.34", 443)]
 
 
 def test_scan_runs_subdomain_merge_after_discovery(

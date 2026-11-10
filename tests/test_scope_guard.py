@@ -114,6 +114,16 @@ async def test_guard_require_host_and_authorization() -> None:
         unconfirmed.require_authorization(cli_confirmed=False)
 
 
+def test_guard_require_port_uses_the_allowlist() -> None:
+    guard, _ = make_guard(make_scope(ports=(443,)))
+    guard.require_port(443)
+
+    with pytest.raises(ScopeViolation) as caught:
+        guard.require_port(80)
+    assert caught.value.reason == DenialReason.PORT_NOT_ALLOWED.value
+    assert caught.value.target == "port 80"
+
+
 def test_denial_to_violation_carries_machine_readable_reason() -> None:
     from reconforge.scope.models import ScopeDecision
 

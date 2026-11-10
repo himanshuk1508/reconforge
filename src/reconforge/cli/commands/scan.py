@@ -31,6 +31,7 @@ from reconforge.models.assets import normalize_host
 from reconforge.models.enums import ScanStatus
 from reconforge.net.client import build_scoped_client
 from reconforge.net.dns import DnsAddressResolver, DnsRecordClient
+from reconforge.net.ports import TcpConnector
 from reconforge.net.ratelimit import HostRateLimiter
 from reconforge.providers.cache import StorageProviderCache
 from reconforge.providers.http import build_provider_client
@@ -142,6 +143,7 @@ async def _execution_context(
         logger=_logger,
         dns=DnsRecordClient(timeout_s=config.http.timeout_s),
         limiter=limiter,
+        tcp=TcpConnector(),
         providers=ProviderRuntime(
             http=provider_http,
             cache=StorageProviderCache(storage),

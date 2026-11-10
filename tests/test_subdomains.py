@@ -12,13 +12,18 @@ from reconforge.config.schema import AppConfig, ProviderConfig, RateLimitConfig
 from reconforge.core.cancellation import CancellationToken
 from reconforge.core.context import ExecutionContext
 from reconforge.core.errors import NetworkError, ProviderError, ScanCancelled
-from reconforge.models.enums import AssetKind, ModuleStatus
+from reconforge.models.assets import Asset
+from reconforge.models.enums import AssetKind, Confidence, ModuleStatus
 from reconforge.modules.subdomains import _shared as sub_shared
+from reconforge.modules.subdomains import alive as sub_alive
 from reconforge.modules.subdomains import bruteforce as sub_bruteforce
+from reconforge.modules.subdomains import merge as sub_merge
 from reconforge.modules.subdomains import passive as sub_passive
+from reconforge.modules.subdomains.alive import AliveCheckConfig
 from reconforge.modules.subdomains.bruteforce import BruteForceConfig
+from reconforge.modules.subdomains.merge import SubdomainMergeConfig
 from reconforge.modules.subdomains.passive import PassiveSubdomainsConfig
-from reconforge.net.client import ScopedHttpClient
+from reconforge.net.client import HttpResult, ScopedHttpClient
 from reconforge.net.dns import DnsRecord
 from reconforge.net.ratelimit import HostRateLimiter
 from reconforge.providers.cache import NullProviderCache
@@ -65,12 +70,14 @@ def _context(
     target: str = "example.com",
     cancel: CancellationToken | None = None,
     limiter: HostRateLimiter | None = None,
+    http: object | None = None,
+    known_assets: tuple[Asset, ...] = (),
 ) -> ExecutionContext:
     guard, resolver = make_guard(make_scope(domains=("example.com",)))
     return ExecutionContext(
         config=AppConfig(rate_limit=RateLimitConfig(global_rps=1000, per_host_rps=1000, burst=50)),
         scope=guard,
-        http=cast(ScopedHttpClient, object()),
+        http=cast(ScopedHttpClient, http if http is not None else object()),
         resolver=cast(AddressResolver, resolver),
         cancel=cancel or CancellationToken(),
         logger=logging.getLogger("test.subdomains"),
@@ -78,6 +85,7 @@ def _context(
         dns=dns or FakeDns(),
         providers=providers,
         limiter=limiter or HostRateLimiter(1000, 1000, burst=50),
+        known_assets=known_assets,
     )
 
 
@@ -104,6 +112,14 @@ def _patch_probe_labels(monkeypatch: pytest.MonkeyPatch) -> None:
         sub_shared,
         "probe_labels",
         lambda target, count: WILDCARD_LABELS[:count],
+    )
+
+
+def _patch_deterministic_probe_labels(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        sub_shared,
+        "probe_labels",
+        lambda target, count: tuple(f"rf-wildcard-{index}.{target}" for index in range(count)),
     )
 
 
@@ -202,6 +218,35 @@ def test_permutation_candidates_are_bounded_and_stay_in_tree() -> None:
     assert "api.example.com" not in generated
 
 
+def test_immediate_parent_and_recursive_candidates_stay_in_tree() -> None:
+    assert sub_shared.immediate_parent("example.com", "api.example.com") == "example.com"
+    assert sub_shared.immediate_parent("example.com", "dev.api.example.com") == "api.example.com"
+    assert sub_shared.immediate_parent("example.com", "evil.example.net") is None
+
+    pairs = sub_shared.recursive_candidates(
+        "example.com",
+        ["api.example.com", "evil.example.net", "example.com"],
+        ["www", "api"],
+        limit=10,
+    )
+    assert pairs == (
+        ("www.api.example.com", "api.example.com"),
+        ("api.api.example.com", "api.example.com"),
+    )
+
+
+def test_zone_for_uses_the_parent_zone_for_deeper_names() -> None:
+    target_zone = sub_shared.WildcardZone(detected=True, addresses=frozenset({"1.1.1.1"}))
+    parent_zone = sub_shared.WildcardZone(detected=True, addresses=frozenset({"2.2.2.2"}))
+    assert sub_shared.zone_for("example.com", "api.example.com", target_zone, {}) is target_zone
+    assert (
+        sub_shared.zone_for(
+            "example.com", "www.api.example.com", target_zone, {"api.example.com": parent_zone}
+        )
+        is parent_zone
+    )
+
+
 # -- subdomain.bruteforce -------------------------------------------------
 
 
@@ -259,6 +304,119 @@ async def test_bruteforce_generates_and_validates_permutations(
     assert "api.example.com" in assets
     assert "dev-api.example.com" in assets
     assert result.metrics["permutations"] >= 1
+
+
+async def test_bruteforce_recursion_is_disabled_by_default(tmp_path: Path) -> None:
+    dns = FakeDns(
+        {
+            ("api.example.com", "A"): (_record("A", "93.184.216.34"),),
+            ("www.api.example.com", "A"): (_record("A", "93.184.216.35"),),
+        }
+    )
+    path = _wordlist(tmp_path, "api\nwww\n")
+    result = await sub_bruteforce.BruteForceModule().run(
+        _context(dns=dns),
+        BruteForceConfig(
+            wordlist=path,
+            include_bundled=False,
+            wildcard_filter=False,
+            permute=False,
+        ),
+    )
+
+    assert "www.api.example.com" not in {asset.value for asset in result.assets}
+    assert ("www.api.example.com", "A") not in dns.calls
+    assert result.metrics["recursive"] == 0
+    assert result.metrics["recursive_candidates"] == 0
+
+
+async def test_bruteforce_recurses_beneath_accepted_names(tmp_path: Path) -> None:
+    dns = FakeDns(
+        {
+            ("api.example.com", "A"): (_record("A", "93.184.216.34"),),
+            ("www.api.example.com", "A"): (_record("A", "93.184.216.35"),),
+        }
+    )
+    path = _wordlist(tmp_path, "api\nwww\n")
+    result = await sub_bruteforce.BruteForceModule().run(
+        _context(dns=dns),
+        BruteForceConfig(
+            wordlist=path,
+            include_bundled=False,
+            wildcard_filter=False,
+            permute=False,
+            recursive_depth=1,
+            max_recursive_candidates=10,
+        ),
+    )
+
+    assets = {asset.value: asset for asset in result.assets}
+    assert "www.api.example.com" in assets
+    assert assets["www.api.example.com"].kind is AssetKind.SUBDOMAIN
+    assert result.metrics["recursive"] == 1
+    assert result.metrics["recursive_candidates"] == 2
+    assert any("recursive round 1" in note for note in result.notes)
+
+
+async def test_bruteforce_filters_wildcard_answers_per_parent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _patch_deterministic_probe_labels(monkeypatch)
+    wildcard = "203.0.113.50"
+    dns = FakeDns(
+        {
+            ("api.example.com", "A"): (_record("A", "93.184.216.34"),),
+            ("www.api.example.com", "A"): (_record("A", wildcard),),
+            ("api.api.example.com", "A"): (_record("A", "93.184.216.36"),),
+            **{
+                (f"rf-wildcard-{index}.api.example.com", "A"): (_record("A", wildcard),)
+                for index in range(3)
+            },
+        }
+    )
+    path = _wordlist(tmp_path, "api\nwww\n")
+    result = await sub_bruteforce.BruteForceModule().run(
+        _context(dns=dns),
+        BruteForceConfig(
+            wordlist=path,
+            include_bundled=False,
+            permute=False,
+            recursive_depth=1,
+            max_recursive_candidates=10,
+        ),
+    )
+
+    assets = {asset.value for asset in result.assets}
+    assert "api.api.example.com" in assets
+    assert "www.api.example.com" not in assets
+    assert result.metrics["filtered_wildcard"] >= 1
+    assert result.metrics["wildcard_parents"] >= 1
+
+
+async def test_bruteforce_bounds_recursive_candidates(tmp_path: Path) -> None:
+    dns = FakeDns(
+        {
+            ("api.example.com", "A"): (_record("A", "93.184.216.34"),),
+            ("api.api.example.com", "A"): (_record("A", "93.184.216.35"),),
+            ("www.api.example.com", "A"): (_record("A", "93.184.216.36"),),
+            ("api.api.api.example.com", "A"): (_record("A", "93.184.216.37"),),
+        }
+    )
+    path = _wordlist(tmp_path, "api\nwww\n")
+    result = await sub_bruteforce.BruteForceModule().run(
+        _context(dns=dns),
+        BruteForceConfig(
+            wordlist=path,
+            include_bundled=False,
+            wildcard_filter=False,
+            permute=False,
+            recursive_depth=2,
+            max_recursive_candidates=3,
+        ),
+    )
+
+    assert result.metrics["recursive_candidates"] == 3
+    assert result.metrics["recursive"] == 3
 
 
 async def test_bruteforce_returns_partial_when_one_candidate_fails(
@@ -398,6 +556,231 @@ def test_bruteforce_config_bounds() -> None:
         BruteForceConfig(wildcard_probes=1)
     with pytest.raises(ValueError, match="permutation_depth"):
         BruteForceConfig(permutation_depth=0)
+    with pytest.raises(ValueError, match="recursive_depth"):
+        BruteForceConfig(recursive_depth=4)
+    with pytest.raises(ValueError, match="max_recursive_candidates"):
+        BruteForceConfig(max_recursive_candidates=0)
+
+
+# -- subdomain.alive ------------------------------------------------------
+
+
+class FakeHttp:
+    """Routes ``(method, url)`` pairs to responses or exceptions."""
+
+    def __init__(self, responses: dict[tuple[str, str], object] | None = None) -> None:
+        self.responses = responses or {}
+        self.calls: list[tuple[str, str]] = []
+
+    async def request(
+        self,
+        method: str,
+        url: str,
+        *,
+        headers: object = None,
+        content: object = None,
+        max_redirects: int | None = None,
+    ) -> HttpResult:
+        self.calls.append((method, url))
+        outcome = self.responses.get((method, url))
+        if outcome is None:
+            raise NetworkError(f"no route for {method} {url}")
+        if isinstance(outcome, BaseException):
+            raise outcome
+        return cast(HttpResult, outcome)
+
+
+def _host_asset(
+    value: str,
+    *,
+    kind: AssetKind = AssetKind.SUBDOMAIN,
+    in_scope: bool = True,
+) -> Asset:
+    return Asset.create(kind, value, in_scope=in_scope)
+
+
+async def test_alive_checks_only_in_scope_target_hosts() -> None:
+    http = FakeHttp(
+        {("HEAD", "https://api.example.com/"): HttpResult("https://api.example.com/", 200)}
+    )
+    known = (
+        _host_asset("api.example.com"),
+        _host_asset("cdn.example.net", kind=AssetKind.HOST),
+        _host_asset("hidden.example.com", in_scope=False),
+    )
+
+    result = await sub_alive.AliveCheckModule().run(
+        _context(http=http, known_assets=known),
+        AliveCheckConfig(),
+    )
+
+    assert result.status is ModuleStatus.OK
+    assert http.calls == [("HEAD", "https://api.example.com/")]
+    url_assets = [asset for asset in result.assets if asset.kind is AssetKind.URL]
+    assert [asset.value for asset in url_assets] == ["https://api.example.com/"]
+    assert url_assets[0].attributes["status_code"] == 200
+    assert result.findings[0].type == "subdomain.alive"
+    assert result.metrics["alive"] == 1
+
+
+async def test_alive_falls_back_to_http_and_get() -> None:
+    http = FakeHttp(
+        {
+            ("HEAD", "https://api.example.com/"): NetworkError("TLS failed"),
+            ("HEAD", "http://api.example.com/"): HttpResult("http://api.example.com/", 405),
+            ("GET", "http://api.example.com/"): HttpResult("http://api.example.com/", 200),
+        }
+    )
+
+    result = await sub_alive.AliveCheckModule().run(
+        _context(http=http, known_assets=(_host_asset("api.example.com"),)),
+        AliveCheckConfig(),
+    )
+
+    assert result.status is ModuleStatus.OK
+    assert http.calls == [
+        ("HEAD", "https://api.example.com/"),
+        ("HEAD", "http://api.example.com/"),
+        ("GET", "http://api.example.com/"),
+    ]
+    assert result.metrics["alive"] == 1
+
+
+async def test_alive_skips_without_known_assets() -> None:
+    result = await sub_alive.AliveCheckModule().run(
+        _context(http=FakeHttp()),
+        AliveCheckConfig(),
+    )
+    assert result.status is ModuleStatus.SKIPPED
+
+
+async def test_alive_returns_partial_when_one_host_fails() -> None:
+    http = FakeHttp(
+        {
+            ("HEAD", "https://api.example.com/"): HttpResult("https://api.example.com/", 200),
+            ("HEAD", "https://broken.example.com/"): NetworkError("connection refused"),
+            ("HEAD", "http://broken.example.com/"): NetworkError("connection refused"),
+        }
+    )
+
+    result = await sub_alive.AliveCheckModule().run(
+        _context(
+            http=http,
+            known_assets=(_host_asset("api.example.com"), _host_asset("broken.example.com")),
+        ),
+        AliveCheckConfig(),
+    )
+
+    assert result.status is ModuleStatus.PARTIAL
+    assert result.errors
+    assert result.metrics["alive"] == 1
+    assert result.findings[0].type == "subdomain.alive"
+
+
+def test_alive_config_bounds() -> None:
+    with pytest.raises(ValueError, match="max_hosts"):
+        AliveCheckConfig(max_hosts=0)
+    with pytest.raises(ValueError, match="concurrency"):
+        AliveCheckConfig(concurrency=0)
+    with pytest.raises(ValueError, match="unsupported scheme"):
+        AliveCheckConfig(schemes=("ftp",))
+    with pytest.raises(ValueError, match="at least one scheme"):
+        AliveCheckConfig(schemes=())
+    with pytest.raises(ValueError, match="max_redirects"):
+        AliveCheckConfig(max_redirects=-1)
+
+
+# -- subdomain.merge ------------------------------------------------------
+
+
+def test_score_confidence_is_deterministic() -> None:
+    assert sub_merge.score_confidence(["passive", "bruteforce"], resolved=False) is (
+        Confidence.HIGH
+    )
+    assert sub_merge.score_confidence(["passive"], resolved=True) is Confidence.MEDIUM
+    assert sub_merge.score_confidence(["passive"], resolved=False) is Confidence.LOW
+    assert sub_merge.score_confidence([], resolved=False) is Confidence.LOW
+
+
+def test_merge_host_assets_dedupes_filters_and_annotates() -> None:
+    assets = (
+        Asset.create(
+            AssetKind.SUBDOMAIN,
+            "api.example.com",
+            attributes={
+                "module_sources": ["subdomain.passive", "subdomain.bruteforce"],
+                "addresses": ["93.184.216.34"],
+                "cnames": ["cdn.example.net"],
+            },
+        ),
+        Asset.create(AssetKind.SUBDOMAIN, "api.example.com", attributes={"source": "ignored"}),
+        Asset.create(AssetKind.HOST, "cdn.example.com", attributes={"resolved": False}),
+        Asset.create(AssetKind.SUBDOMAIN, "hidden.example.com", in_scope=False),
+        Asset.create(AssetKind.URL, "https://api.example.com/"),
+    )
+
+    merged = sub_merge.merge_host_assets(assets, target="example.com", limit=10)
+
+    assert [host.asset.value for host in merged] == ["api.example.com", "cdn.example.com"]
+    api = merged[0]
+    assert api.confidence is Confidence.HIGH
+    assert api.module_sources == ("subdomain.bruteforce", "subdomain.passive")
+    assert api.asset.attributes["merged"] is True
+    assert api.asset.attributes["confidence"] == "high"
+    assert merged[1].confidence is Confidence.LOW
+
+
+async def test_merge_module_reports_counts_and_sources() -> None:
+    known = (
+        Asset.create(
+            AssetKind.SUBDOMAIN,
+            "api.example.com",
+            attributes={
+                "module_sources": ["subdomain.passive", "subdomain.bruteforce"],
+                "addresses": ["93.184.216.34"],
+            },
+        ),
+        Asset.create(
+            AssetKind.SUBDOMAIN,
+            "www.example.com",
+            attributes={"source": "subdomain.passive", "resolved": False},
+        ),
+        Asset.create(AssetKind.SUBDOMAIN, "hidden.example.com", in_scope=False),
+    )
+
+    result = await sub_merge.SubdomainMergeModule().run(
+        _context(known_assets=known),
+        SubdomainMergeConfig(),
+    )
+
+    assert result.status is ModuleStatus.OK
+    assert result.metrics == {
+        "hosts": 2,
+        "high": 1,
+        "medium": 0,
+        "low": 1,
+        "sources": 2,
+    }
+    assert {asset.value for asset in result.assets} == {"api.example.com", "www.example.com"}
+    finding = result.findings[0]
+    assert finding.type == "subdomain.merge"
+    assert finding.evidence["hosts"] == 2
+    assert finding.evidence["sources"] == ["subdomain.bruteforce", "subdomain.passive"]
+
+
+async def test_merge_module_skips_without_host_assets() -> None:
+    result = await sub_merge.SubdomainMergeModule().run(
+        _context(),
+        SubdomainMergeConfig(),
+    )
+    assert result.status is ModuleStatus.SKIPPED
+
+
+def test_merge_config_bounds() -> None:
+    with pytest.raises(ValueError, match="max_hosts"):
+        SubdomainMergeConfig(max_hosts=0)
+    with pytest.raises(ValueError, match="sample_size"):
+        SubdomainMergeConfig(sample_size=0)
 
 
 # -- subdomain.passive ----------------------------------------------------

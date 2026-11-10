@@ -28,6 +28,7 @@ _LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 _MAX_WORDLIST_BYTES = 2 * 1024 * 1024
 _MAX_WORDS = 100_000
 _DEFAULT_PROBES = 3
+MAX_WILDCARD_PARENTS = 50
 
 _PREFIXES = (
     "dev",
@@ -136,6 +137,18 @@ def normalize_label(value: str) -> str | None:
     if not _LABEL_RE.match(label):
         return None
     return label
+
+
+def immediate_parent(target: str, name: str) -> str | None:
+    """Return the DNS name one label above ``name``, or ``None`` if out of tree."""
+
+    normalized = sanitize_candidate(target, name)
+    if normalized is None:
+        return None
+    parent = normalized.split(".", 1)[1]
+    if parent == target or parent.endswith(f".{target}"):
+        return parent
+    return None
 
 
 async def load_wordlist(
@@ -309,6 +322,68 @@ def is_wildcard_result(resolution: NameResolution, zone: WildcardZone) -> bool:
     return resolution.records <= zone.records
 
 
+async def detect_wildcard_zones(
+    dns: DnsQuery,
+    parents: Sequence[str],
+    *,
+    module: str,
+    probes: int = _DEFAULT_PROBES,
+    concurrency: int = 4,
+    limiter: HostRateLimiter | None = None,
+    max_parents: int = MAX_WILDCARD_PARENTS,
+) -> dict[str, WildcardZone]:
+    """Detect catch-all zones beneath several parents, bounded and fail-soft.
+
+    Deeper wildcard zones are common (for example ``*.dev.example.com``). A
+    per-parent probe keeps those answers from being accepted as new names. A
+    parent whose probes all fail contributes an error but does not abort the
+    round, and only ``max_parents`` parents are checked.
+    """
+
+    if probes < 2:
+        raise ValueError("probes must be at least 2")
+    selected = tuple(dict.fromkeys(parents))[:max_parents]
+    if not selected:
+        return {}
+    semaphore = asyncio.Semaphore(max(1, concurrency))
+
+    async def one(parent: str) -> tuple[str, WildcardZone]:
+        async with semaphore:
+            try:
+                zone = await detect_wildcard(
+                    dns,
+                    parent,
+                    module=module,
+                    probes=probes,
+                    concurrency=min(2, probes),
+                    limiter=limiter,
+                )
+            except NetworkError as exc:
+                zone = WildcardZone(errors=(module_error(module, exc),))
+            return parent, zone
+
+    return dict(await asyncio.gather(*(one(parent) for parent in selected)))
+
+
+def zone_for(
+    target: str,
+    name: str,
+    target_zone: WildcardZone,
+    parent_zones: dict[str, WildcardZone],
+) -> WildcardZone:
+    """Select the wildcard zone that governs ``name``.
+
+    Names directly below the target use the target zone; deeper names use the
+    zone detected for their immediate parent. Missing parent zones mean no
+    filtering, which is the documented behaviour once the probe budget is spent.
+    """
+
+    parent = immediate_parent(target, name)
+    if parent is None or parent == target:
+        return target_zone
+    return parent_zones.get(parent, WildcardZone())
+
+
 def permutation_candidates(
     target: str,
     seeds: Iterable[str],
@@ -366,6 +441,41 @@ def permutation_candidates(
     return tuple(generated)
 
 
+def recursive_candidates(
+    target: str,
+    parents: Iterable[str],
+    labels: Sequence[str],
+    *,
+    limit: int,
+    exclude: Iterable[str] = (),
+) -> tuple[tuple[str, str], ...]:
+    """Build ``label.parent`` candidates beneath accepted names, bounded.
+
+    The result pairs each generated name with the parent it sits under so the
+    caller can apply that parent's wildcard zone. ``exclude`` keeps names that
+    were already attempted (or are known) out of the batch.
+    """
+
+    if limit < 1:
+        raise ValueError("limit must be positive")
+    blocked = set(exclude)
+    generated: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for raw_parent in parents:
+        parent = sanitize_candidate(target, raw_parent)
+        if parent is None:
+            continue
+        for label in labels:
+            candidate = sanitize_candidate(target, f"{label}.{parent}")
+            if candidate is None or candidate in blocked or candidate in seen:
+                continue
+            seen.add(candidate)
+            generated.append((candidate, parent))
+            if len(generated) >= limit:
+                return tuple(generated)
+    return tuple(generated)
+
+
 def subdomain_limiter(config: AppConfig) -> HostRateLimiter:
     """Build the shared per-scan limiter for DNS brute force."""
 
@@ -387,16 +497,21 @@ def dns_records_values(records: Sequence[DnsRecord], rdtype: str) -> tuple[str, 
 
 
 __all__ = [
+    "MAX_WILDCARD_PARENTS",
     "NameResolution",
     "WildcardZone",
     "detect_wildcard",
+    "detect_wildcard_zones",
     "dns_records_values",
+    "immediate_parent",
     "is_wildcard_result",
     "load_wordlist",
     "normalize_label",
     "permutation_candidates",
     "probe_labels",
+    "recursive_candidates",
     "resolve_names",
     "sanitize_candidate",
     "subdomain_limiter",
+    "zone_for",
 ]

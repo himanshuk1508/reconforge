@@ -285,6 +285,7 @@ _BUILTIN_DATA: dict[str, dict[str, Any]] = {
             "passive.rdap",
             "passive.tech",
             "passive.wayback",
+            "subdomain.merge",
             "subdomain.passive",
         ],
         "limits": {

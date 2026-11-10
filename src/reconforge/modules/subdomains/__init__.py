@@ -1,3 +1,3 @@
-"""Subdomain enumeration modules that never send traffic to the target."""
+"""Subdomain discovery, DNS validation, and scope-checked alive checks."""
 
 __all__: list[str] = []

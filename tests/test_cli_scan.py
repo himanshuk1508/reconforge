@@ -15,6 +15,7 @@ from typer.testing import CliRunner
 
 from reconforge.cli.commands import scan as scan_commands
 from reconforge.cli.main import app
+from reconforge.net.client import HttpResult
 from reconforge.net.dns import DnsRecord
 
 runner = CliRunner()
@@ -39,6 +40,20 @@ class FakeDnsRecordClient:
         if rdtype == "MX":
             return (DnsRecord("MX", "mail.example.com", priority=10),)
         return ()
+
+
+class FakeHttpClient:
+    """Always answers HEAD/GET with a 200 and records the requested URLs."""
+
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        self.calls: list[tuple[str, str]] = []
+
+    async def request(self, method: str, url: str, **kwargs: object) -> HttpResult:
+        self.calls.append((method, url))
+        return HttpResult(url=url, status_code=200)
+
+    async def aclose(self) -> None:
+        return None
 
 
 @pytest.fixture
@@ -196,6 +211,110 @@ def test_scan_runs_subdomain_bruteforce_end_to_end(
     assert summary["modules"][0]["status"] == "ok"
     assert summary["assets"] >= 2
     assert summary["findings"] >= 1
+
+
+def test_scan_runs_subdomain_merge_after_discovery(
+    tmp_path: Path,
+    fake_dns: None,
+) -> None:
+    env = _create_workspace(tmp_path)
+    env.update(
+        {
+            "RECONFORGE_GLOBAL_RPS": "100",
+            "RECONFORGE_PER_HOST_RPS": "100",
+            "RECONFORGE_BURST": "100",
+        }
+    )
+    words = tmp_path / "merge-words.txt"
+    words.write_text("www\napi\n", encoding="utf-8")
+    profile = tmp_path / "subdomain-merge.yml"
+    profile.write_text(
+        "version: 1\n"
+        "name: subdomain-merge\n"
+        "description: Discover names, then score the merged inventory.\n"
+        "modules: [subdomain.bruteforce, subdomain.merge]\n"
+        "options:\n"
+        "  subdomain.bruteforce:\n"
+        f"    wordlist: {json.dumps(str(words))}\n"
+        "    include_bundled: false\n"
+        "    wildcard_filter: false\n"
+        "    permute: false\n"
+        "requires_authorization: false\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        ["--json", "scan", "example.com", "--profile", str(profile)],
+        env=env,
+    )
+
+    assert result.exit_code == 0, result.stdout + result.stderr
+    summary = json.loads(result.stdout)["scan"]
+    assert summary["status"] == "completed"
+    assert [module["module"] for module in summary["modules"]] == [
+        "subdomain.bruteforce",
+        "subdomain.merge",
+    ]
+    assert [module["status"] for module in summary["modules"]] == ["ok", "ok"]
+    assert summary["modules"][1]["assets"] >= 2
+    assert summary["modules"][1]["findings"] >= 1
+
+
+def test_scan_runs_subdomain_discovery_then_alive_check(
+    tmp_path: Path,
+    fake_dns: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    env = _create_workspace(tmp_path)
+    env.update(
+        {
+            "RECONFORGE_GLOBAL_RPS": "100",
+            "RECONFORGE_PER_HOST_RPS": "100",
+            "RECONFORGE_BURST": "100",
+        }
+    )
+    http = FakeHttpClient()
+    monkeypatch.setattr(
+        scan_commands,
+        "build_scoped_client",
+        lambda *args, **kwargs: http,
+    )
+    words = tmp_path / "words.txt"
+    words.write_text("www\napi\n", encoding="utf-8")
+    profile = tmp_path / "subdomain-pipeline.yml"
+    profile.write_text(
+        "version: 1\n"
+        "name: subdomain-pipeline\n"
+        "description: Brute force, then check which names answer over HTTP.\n"
+        "modules: [subdomain.bruteforce, subdomain.alive]\n"
+        "options:\n"
+        "  subdomain.bruteforce:\n"
+        f"    wordlist: {json.dumps(str(words))}\n"
+        "    include_bundled: false\n"
+        "    wildcard_filter: false\n"
+        "    permute: false\n"
+        "requires_authorization: true\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        ["--json", "scan", "example.com", "--profile", str(profile), "--authorized"],
+        env=env,
+    )
+
+    assert result.exit_code == 0, result.stdout + result.stderr
+    summary = json.loads(result.stdout)["scan"]
+    assert summary["status"] == "completed"
+    assert [module["module"] for module in summary["modules"]] == [
+        "subdomain.bruteforce",
+        "subdomain.alive",
+    ]
+    assert [module["status"] for module in summary["modules"]] == ["ok", "ok"]
+    assert summary["modules"][1]["assets"] >= 2
+    assert summary["assets"] >= 4
+    assert {method for method, _ in http.calls} == {"HEAD"}
 
 
 def test_scan_denies_a_target_outside_the_workspace_scope(

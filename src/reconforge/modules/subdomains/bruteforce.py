@@ -27,14 +27,19 @@ from reconforge.modules.passive._shared import (
     require_domain,
 )
 from reconforge.modules.subdomains._shared import (
+    MAX_WILDCARD_PARENTS,
     NameResolution,
     WildcardZone,
     detect_wildcard,
+    detect_wildcard_zones,
+    immediate_parent,
     is_wildcard_result,
     load_wordlist,
     permutation_candidates,
+    recursive_candidates,
     resolve_names,
     subdomain_limiter,
+    zone_for,
 )
 from reconforge.net.dns import DnsQuery
 from reconforge.net.ratelimit import HostRateLimiter
@@ -57,6 +62,8 @@ class BruteForceConfig:
     permute: bool = True
     permutation_depth: int = 1
     max_permutations: int = 500
+    recursive_depth: int = 0
+    max_recursive_candidates: int = 200
 
     def __post_init__(self) -> None:
         if self.wordlist is not None and not isinstance(self.wordlist, str):
@@ -81,6 +88,10 @@ class BruteForceConfig:
             raise ValueError("permutation_depth must be between 1 and 3")
         if not 1 <= self.max_permutations <= 10_000:
             raise ValueError("max_permutations must be between 1 and 10000")
+        if not 0 <= self.recursive_depth <= 3:
+            raise ValueError("recursive_depth must be between 0 and 3")
+        if not 1 <= self.max_recursive_candidates <= 5000:
+            raise ValueError("max_recursive_candidates must be between 1 and 5000")
 
 
 class BruteForceModule(BaseModule[BruteForceConfig]):
@@ -148,11 +159,18 @@ class BruteForceModule(BaseModule[BruteForceConfig]):
             errors=errors,
         )
 
+        parent_zones: dict[str, WildcardZone] = {}
+        filtered = 0
+        permutation_total = 0
+
         if config.permute:
             seeds = [
                 resolution.name
                 for resolution in resolutions.values()
-                if resolution.resolved and not is_wildcard_result(resolution, zone)
+                if resolution.resolved
+                and not is_wildcard_result(
+                    resolution, zone_for(target, resolution.name, zone, parent_zones)
+                )
             ]
             generated = permutation_candidates(
                 target,
@@ -164,6 +182,17 @@ class BruteForceModule(BaseModule[BruteForceConfig]):
                 name for name in generated if name not in resolutions and name not in candidates
             )[: config.max_permutations]
             if extra:
+                await self._ensure_parent_zones(
+                    ctx,
+                    dns,
+                    target,
+                    extra,
+                    parent_zones,
+                    config=config,
+                    limiter=limiter,
+                    errors=errors,
+                )
+                permutation_total = len(extra)
                 await self._resolve_into(
                     ctx,
                     dns,
@@ -174,6 +203,79 @@ class BruteForceModule(BaseModule[BruteForceConfig]):
                     errors=errors,
                 )
                 notes.append(f"{len(extra)} permutation candidate(s) were generated")
+
+        recursive_total = 0
+        recursive_accepted: list[str] = []
+        if config.recursive_depth > 0:
+            attempted = set(resolutions)
+            frontier = [
+                name
+                for name, resolution in resolutions.items()
+                if resolution.resolved
+                and not is_wildcard_result(resolution, zone_for(target, name, zone, parent_zones))
+            ]
+            for depth in range(config.recursive_depth):
+                if not frontier:
+                    break
+                budget = config.max_recursive_candidates - recursive_total
+                if budget <= 0:
+                    notes.append("the recursive candidate cap was reached")
+                    break
+                recursive_batch = recursive_candidates(
+                    target,
+                    frontier,
+                    labels,
+                    limit=budget,
+                    exclude=attempted,
+                )
+                if not recursive_batch:
+                    break
+                names = tuple(name for name, _ in recursive_batch)
+                await self._ensure_parent_zones(
+                    ctx,
+                    dns,
+                    target,
+                    names,
+                    parent_zones,
+                    config=config,
+                    limiter=limiter,
+                    errors=errors,
+                )
+                round_resolutions: dict[str, NameResolution] = {}
+                await self._resolve_into(
+                    ctx,
+                    dns,
+                    names,
+                    round_resolutions,
+                    config=config,
+                    limiter=limiter,
+                    errors=errors,
+                )
+                next_frontier: list[str] = []
+                for name, parent in recursive_batch:
+                    attempted.add(name)
+                    resolution = round_resolutions.get(name)
+                    if resolution is None:
+                        continue
+                    effective = (
+                        zone if parent == target else parent_zones.get(parent, WildcardZone())
+                    )
+                    if is_wildcard_result(resolution, effective):
+                        filtered += 1
+                        continue
+                    resolutions[name] = resolution
+                    if resolution.resolved:
+                        next_frontier.append(name)
+                recursive_total += len(recursive_batch)
+                recursive_accepted.extend(next_frontier)
+                parents_reached = len({parent for _, parent in recursive_batch})
+                notes.append(
+                    f"recursive round {depth + 1} generated {len(recursive_batch)} candidate(s) "
+                    f"beneath {parents_reached} name(s)"
+                )
+                frontier = next_frontier
+
+        total_candidates = len(candidates) + permutation_total + recursive_total
 
         if resolutions and all(
             resolution.errors and not resolution.resolved for resolution in resolutions.values()
@@ -189,12 +291,11 @@ class BruteForceModule(BaseModule[BruteForceConfig]):
 
         assets: dict[str, Asset] = {}
         accepted: list[str] = []
-        filtered = 0
         ip_total = 0
         for name, resolution in resolutions.items():
             if not resolution.resolved:
                 continue
-            if is_wildcard_result(resolution, zone):
+            if is_wildcard_result(resolution, zone_for(target, name, zone, parent_zones)):
                 filtered += 1
                 continue
             accepted.append(name)
@@ -242,17 +343,20 @@ class BruteForceModule(BaseModule[BruteForceConfig]):
                     title="Subdomains found by DNS brute force",
                     description=(
                         f"{len(accepted)} subdomain(s) resolved uniquely out of "
-                        f"{len(resolutions)} candidate(s)."
+                        f"{total_candidates} candidate(s)."
                     ),
                     severity=Severity.INFO,
                     confidence=Confidence.HIGH,
                     asset_key=target,
                     evidence={
-                        "candidates": len(resolutions),
+                        "candidates": total_candidates,
                         "accepted": accepted[:50],
                         "filtered_wildcard": filtered,
                         "wildcard": zone.detected,
+                        "wildcard_parents": len(parent_zones),
                         "wildcard_addresses": sorted(zone.addresses)[:20],
+                        "recursive": len(recursive_accepted),
+                        "recursive_candidates": recursive_total,
                     },
                     tags=("subdomain", "dns", "bruteforce"),
                 )
@@ -269,10 +373,13 @@ class BruteForceModule(BaseModule[BruteForceConfig]):
             errors=errors,
             metrics={
                 "wordlist": len(labels),
-                "candidates": len(resolutions),
+                "candidates": total_candidates,
                 "subdomains": len(accepted),
                 "filtered_wildcard": filtered,
-                "permutations": max(0, len(resolutions) - len(candidates)),
+                "permutations": permutation_total,
+                "recursive": len(recursive_accepted),
+                "recursive_candidates": recursive_total,
+                "wildcard_parents": len(parent_zones),
             },
             notes=tuple(notes),
         )
@@ -301,6 +408,50 @@ class BruteForceModule(BaseModule[BruteForceConfig]):
             for resolution in results:
                 resolutions[resolution.name] = resolution
                 errors.extend(resolution.errors)
+
+    async def _ensure_parent_zones(
+        self,
+        ctx: ExecutionContext,
+        dns: DnsQuery,
+        target: str,
+        names: Sequence[str],
+        parent_zones: dict[str, WildcardZone],
+        *,
+        config: BruteForceConfig,
+        limiter: HostRateLimiter,
+        errors: list[ModuleError],
+    ) -> None:
+        """Detect wildcard zones for the immediate parents of generated names."""
+
+        if not config.wildcard_filter:
+            return
+        remaining = MAX_WILDCARD_PARENTS - len(parent_zones)
+        if remaining <= 0:
+            return
+        wanted: list[str] = []
+        for name in names:
+            parent = immediate_parent(target, name)
+            if parent is None or parent == target:
+                continue
+            if parent in parent_zones or parent in wanted:
+                continue
+            wanted.append(parent)
+            if len(wanted) >= remaining:
+                break
+        if not wanted:
+            return
+        ctx.check_cancelled()
+        detected = await detect_wildcard_zones(
+            dns,
+            wanted,
+            module=self.slug,
+            probes=config.wildcard_probes,
+            concurrency=min(4, config.wildcard_probes),
+            limiter=limiter,
+        )
+        for parent, zone in detected.items():
+            parent_zones[parent] = zone
+            errors.extend(zone.errors)
 
 
 def _shards[T](items: Iterable[T], size: int) -> Iterable[tuple[T, ...]]:

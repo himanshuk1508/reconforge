@@ -210,21 +210,28 @@ remain future work. See [SUBDOMAINS.md](SUBDOMAINS.md).
 
 Deliverables:
 
-- TCP connect port scanner (asyncio, bounded, configurable port sets, no raw
-  sockets, no SYN scanning).
-- Service detection via banner/TLS/HTTP heuristics (no intrusive probes).
-- HTTP probing: status, title, redirect chain (scope-checked), response hashes.
-- TLS analysis: certificate chain, SANs, expiry, protocol/cipher summary.
-- Web crawler: bounded depth/pages, robots/sitemap awareness, same-scope only.
-- HTTP method checks limited to scope-allowed methods; `OPTIONS` where safe.
-- Security header analysis.
-- Technology fingerprinting (headers, HTML, well-known paths).
-- Screenshot collection via optional Playwright, scope-guarded, hard timeouts.
-- Authorization confirmation mandatory for every command in this phase.
+- [x] TCP connect port scanner (asyncio, bounded, configurable port sets, no raw
+  sockets, no SYN scanning) — `active.ports`.
+- [ ] Service detection via banner/TLS/HTTP heuristics (no intrusive probes).
+- [ ] HTTP probing: status, title, redirect chain (scope-checked), response hashes.
+- [ ] TLS analysis: certificate chain, SANs, expiry, protocol/cipher summary.
+- [ ] Web crawler: bounded depth/pages, robots/sitemap awareness, same-scope only.
+- [ ] HTTP method checks limited to scope-allowed methods; `OPTIONS` where safe.
+- [ ] Security header analysis.
+- [ ] Technology fingerprinting (headers, HTML, well-known paths).
+- [ ] Screenshot collection via optional Playwright, scope-guarded, hard timeouts.
+- [ ] Authorization confirmation mandatory for every command in this phase.
 
 **Exit criteria:** scope guard proves that out-of-scope redirects and
 hostnames cannot be contacted; scanner is rate-limited and cancellable;
 integration test uses a local fixture server; no exploitation logic exists.
+
+**Status:** in progress. `active.ports` ships with unit and CLI integration
+tests, port-scope checks in the matcher and guard, a fake-connector test double
+that keeps the suite offline, rate-limit and cancellation coverage, and its own
+documentation. Service detection, HTTP probing, TLS analysis, crawling, header
+and technology fingerprinting, method checks, and screenshots remain unimplemented.
+Verified on WSL Ubuntu with Python 3.12.16. See [ACTIVE.md](ACTIVE.md).
 
 ---
 

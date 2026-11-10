@@ -2,9 +2,9 @@
 
 This document describes the commands that exist in the current tree. Passive
 scanning, bounded subdomain discovery (including opt-in recursion), deterministic
-merge and confidence scoring, and scope-checked HTTP alive checks are available;
-active scanning beyond that, fuzzing, OSINT, reporting, and `workspace export`
-remain planned.
+merge and confidence scoring, scope-checked HTTP alive checks, and a bounded TCP
+connect port scanner are available; the remaining active checks, fuzzing, OSINT,
+reporting, and `workspace export` remain planned.
 
 The entry point is the `reconforge` console script:
 
@@ -192,7 +192,8 @@ If the slug does not exist, the command fails instead of silently falling back.
 
 Runs a profile inside the selected workspace and persists the results. Passive
 modules are described in [PASSIVE.md](PASSIVE.md); subdomain modules are
-described in [SUBDOMAINS.md](SUBDOMAINS.md).
+described in [SUBDOMAINS.md](SUBDOMAINS.md); active modules are described in
+[ACTIVE.md](ACTIVE.md).
 
 ```text
 reconforge scan TARGET [--profile NAME|PATH] [--module SLUG]... [--authorized]
@@ -248,6 +249,7 @@ reconforge scan example.com --module subdomain.passive
 reconforge scan example.com --module subdomain.bruteforce
 reconforge scan example.com -m subdomain.passive -m subdomain.merge
 reconforge scan example.com -m subdomain.bruteforce -m subdomain.alive --authorized
+reconforge scan example.com --module active.ports --authorized
 reconforge scan example.com --profile standard --authorized
 reconforge scan --resume scan_abc123
 ```
@@ -255,9 +257,11 @@ reconforge scan --resume scan_abc123
 `safe` (the default profile) runs passive modules, `subdomain.passive`, and the
 network-free `subdomain.merge` pass but does not run DNS brute force. Select
 `standard`/`deep` or pass `--module subdomain.bruteforce` to opt in to brute
-force. `subdomain.alive` is an active module, so selecting it requires
-`--authorized`; `subdomain.merge` needs no authorization because it performs no
-network work.
+force. `subdomain.alive` and `active.ports` are active modules, so selecting
+either requires `--authorized`; `subdomain.merge` needs no authorization because
+it performs no network work. `active.ports` scans the target and earlier in-scope
+host assets for open TCP ports; see [ACTIVE.md](ACTIVE.md) for its bounds and
+port-scope behaviour.
 
 ## Exit codes
 

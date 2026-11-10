@@ -208,8 +208,19 @@ A change is done only when all of the following are true:
   integration coverage. Verified on WSL Ubuntu with Python 3.12.16. Standalone
   validation/permutation modules and shard-level resumption are **not
   implemented**.
-- No active scanning beyond `subdomain.alive`, fuzzing, OSINT, or reporting
-  modules exist yet. Do not claim otherwise.
+- **Phase 5 (in progress):** `active.ports` performs bounded TCP connect
+  scanning over the target and in-scope host assets discovered earlier. It
+  resolves through the scope guard, pins validated address literals, filters
+  configured ports through `allow.ports`, shares the rate limiter, and reports
+  open/closed/timeout/error probe outcomes without sending application data.
+  Port scope checks live in `ScopeMatcher.check_port()` and
+  `ScopeGuard.require_port()`; TCP probing lives in `net.ports.TcpConnector`.
+  Unit and CLI integration coverage keep the suite offline through fake
+  resolvers and connectors. Verified on WSL Ubuntu with Python 3.12.16. Service
+  detection, HTTP probing, TLS analysis, crawling, header/technology
+  fingerprinting, method checks, and screenshots are **not implemented**.
+- No fuzzing, OSINT, reporting, or broader active reconnaissance modules exist
+  yet. Do not claim otherwise.
 
 See `docs/ROADMAP.md` for the full sequence and `docs/ARCHITECTURE.md` for the
 design the implementation must follow.

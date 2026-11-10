@@ -12,7 +12,7 @@ ReconForge is free and open source. It requires no paid subscriptions, no cloud
 account, and no proprietary services. Optional integrations with well-known
 reconnaissance tools are supported but never mandatory.
 
-> **Project status: Phase 4 — subdomain enumeration (complete for discovery and validation).**
+> **Project status: Phase 5 — active reconnaissance (in progress).**
 > Phase 1 delivered configuration, logging, scope enforcement, the shared
 > HTTP/DNS layer, domain models, and the `version`, `doctor`, and `config`
 > commands. Phase 2 added SQLite storage with migrations, workspaces, profile
@@ -27,9 +27,10 @@ reconnaissance tools are supported but never mandatory.
 > filtering, bounded permutations, and opt-in recursion), `subdomain.merge`
 > (deterministic cross-module deduplication and confidence scoring), and
 > `subdomain.alive` (scope-checked HEAD/GET checks over assets discovered
-> earlier in the scan). No module requires an API key. Active scanning, fuzzing,
-> OSINT, reporting, and standalone permutation/validation modules remain
-> planned; see [docs/ROADMAP.md](docs/ROADMAP.md).
+> earlier in the scan). Phase 5 begins with `active.ports`, a bounded,
+> rate-limited, scope-checked TCP connect scanner. Service detection, HTTP
+> probing, TLS analysis, crawling, fuzzing, OSINT, and reporting remain planned;
+> see [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What works today
 
@@ -52,16 +53,18 @@ reconforge --json scan example.com --module passive.ct
 reconforge scan example.com --module subdomain.passive
 reconforge scan example.com --module subdomain.bruteforce
 reconforge scan example.com -m subdomain.bruteforce -m subdomain.alive --authorized
+reconforge scan example.com --module active.ports --authorized
 ```
 
 The CLI exposes environment/configuration inspection, workspace lifecycle, the
 `scan` workflow, bounded subdomain discovery (including opt-in recursion),
-deterministic merge and confidence scoring, and scope-checked HTTP alive checks.
-Active scanning beyond `subdomain.alive`, fuzzing, OSINT, reporting, and
-`workspace export` remain planned. See [docs/PASSIVE.md](docs/PASSIVE.md) for the
-passive modules and [docs/SUBDOMAINS.md](docs/SUBDOMAINS.md) for subdomain
-discovery, wildcard filtering, permutations, recursion, merge, alive checks, and
-limits.
+deterministic merge and confidence scoring, scope-checked HTTP alive checks, and
+a bounded TCP connect port scanner. Service detection, HTTP probing, TLS
+analysis, crawling, fuzzing, OSINT, reporting, and `workspace export` remain
+planned. See [docs/PASSIVE.md](docs/PASSIVE.md) for the passive modules,
+[docs/SUBDOMAINS.md](docs/SUBDOMAINS.md) for subdomain discovery, wildcard
+filtering, permutations, recursion, merge, and alive checks, and
+[docs/ACTIVE.md](docs/ACTIVE.md) for active reconnaissance and port scanning.
 
 ---
 
@@ -111,7 +114,8 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the full security model.
 | Passive recon | DNS records, DNSSEC, SPF/DKIM/DMARC, certificate transparency, Wayback, RDAP, reverse DNS, ASN, IP intelligence, public email discovery, technology intelligence | Phase 3 complete |
 | Subdomains | passive aggregation (crt.sh, Wayback), DNS brute force, permutations, recursive enumeration, target and per-parent wildcard detection and filtering, A/AAAA/CNAME validation, deterministic merge and confidence scoring, scope-checked HTTP alive checks | Phase 4 complete |
 | Subdomains, future | standalone permutation/validation modules and shard-level resumption | Backlog |
-| Active recon | TCP connect scanning, service detection, HTTP probing, TLS analysis, crawling, screenshots, methods, headers, technology fingerprinting | Planned (Phase 5) |
+| Active recon | bounded, rate-limited, scope-checked TCP connect port scanning | Phase 5 in progress |
+| Active recon, future | service detection, HTTP probing, TLS analysis, crawling, screenshots, methods, headers, technology fingerprinting | Planned (Phase 5) |
 | Fuzzing | directories, files, extensions, backups, parameters, virtual hosts, APIs, Swagger/OpenAPI, GraphQL, JavaScript endpoints, recursive discovery | Planned (Phase 6) |
 | OSINT | GitHub public data, document metadata, domain/email/company intelligence, historical assets, cloud exposure indicators | Planned (Phase 7) |
 | Vulnerability intel | Nuclei integration, CVE lookup, exposure correlation, configuration analysis | Planned (Phase 7) |
@@ -119,8 +123,9 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the full security model.
 | Integrations | Subfinder, Amass, HTTPX, Nmap, Naabu, FFUF, Nuclei | Planned (Phase 9) |
 | Plugins | versioned module manifest, entry-point discovery, explicit trust | Planned (Phase 9) |
 
-The foundation, storage, passive-recon, and partial subdomain rows are
-implemented. Every other row above remains planned and is not a feature claim.
+The foundation, storage, passive-recon, subdomain, and TCP port-scanning rows
+are implemented. Every other row above remains planned and is not a feature
+claim.
 
 ---
 

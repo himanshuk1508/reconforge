@@ -179,9 +179,10 @@ phase completes and persists before the next begins, so later phases can read
 earlier results. After each phase the engine builds a deduplicated asset set from
 both returned and streamed assets and injects it through
 `ExecutionContext.known_assets`. Same-phase modules do not see each other's
-assets. Two modules consume this contract: `subdomain.merge` deduplicates and
-scores the earlier-phase host assets, and `subdomain.alive` probes only in-scope
-`domain`, `subdomain`, and `host` assets that sit at or below the scan target.
+assets. Three modules consume this contract: `subdomain.merge` deduplicates and
+scores the earlier-phase host assets, `subdomain.alive` probes only in-scope
+`domain`, `subdomain`, and `host` assets that sit at or below the scan target,
+and `active.ports` scans the target plus those same in-scope host assets.
 
 ---
 
@@ -351,7 +352,8 @@ limits:
   which case domain scope governs, but reserved ranges remain denied).
 - Deny rules always win over allow rules.
 - Ports, schemes, and methods are intersected with module needs; a module cannot
-  escalate to a method the scope forbids.
+  escalate to a method or port the scope forbids. HTTP ports are checked through
+  `ScopeMatcher.check_url()`, TCP probes through `ScopeGuard.require_port()`.
 - Default policy: **deny** for active operations. Passive providers are queried
   only for the named target, never for arbitrary discovered domains.
 - Reserved, loopback, link-local, multicast, and cloud-metadata ranges are
@@ -424,6 +426,15 @@ shards, and detects wildcard zones with several random probe labels before
 discarding answers that only repeat the catch-all set. `subdomain.merge` is
 network-free: it consumes the injected asset set, unions provenance, and scores
 confidence deterministically. See [SUBDOMAINS.md](SUBDOMAINS.md).
+
+Active TCP work goes through `net.ports.TcpConnector`, injected on
+`ExecutionContext.tcp`. It accepts only validated IP literals, never resolves
+names, opens a connection with a hard timeout, closes it immediately, and reports
+`open`, `closed`, `timeout`, or `error` as a probe outcome. `active.ports`
+resolves each candidate host through `ScopeGuard.require_host()`, pins the
+unwrapped address literals, checks every port with `require_port()`, and takes a
+token from the shared `HostRateLimiter` before each attempt. See
+[ACTIVE.md](ACTIVE.md).
 
 Screenshots (Phase 5) use Playwright in a subprocess/worker with the same scope
 guard and a hard navigation timeout. Playwright is an optional extra; absence
@@ -772,8 +783,9 @@ reconforge/
 │       │   │                     # tech.py
 │       │   ├── subdomains/       # passive.py, bruteforce.py, merge.py,
 │       │   │                     # alive.py, _shared.py
-│       │   ├── active/           # ports.py, http_probe.py, tls.py, crawl.py,
-│       │   │                     # headers.py, tech.py, methods.py, screenshots.py
+│       │   ├── active/           # ports.py (implemented); http_probe.py, tls.py,
+│       │   │                     # crawl.py, headers.py, tech.py, methods.py,
+│       │   │                     # screenshots.py (planned)
 │       │   ├── fuzz/             # discovery.py, backups.py, params.py,
 │       │   │                     # vhost.py, api_schema.py, graphql.py, js_parser.py
 │       │   ├── osint/            # github.py, documents.py, domain_intel.py,

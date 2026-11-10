@@ -308,6 +308,8 @@ Rules enforced by the parser and matcher:
   denied, including in lab mode.
 - When address scope is configured, every DNS answer must match; otherwise the
   request fails closed.
+- `allow.ports` is optional. When present, it restricts both HTTP URLs and raw
+  TCP connection attempts; ports outside the list are rejected before connect.
 - Both the scope file and the operator must confirm authorization before active
   work is allowed.
 

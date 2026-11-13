@@ -212,7 +212,8 @@ Deliverables:
 
 - [x] TCP connect port scanner (asyncio, bounded, configurable port sets, no raw
   sockets, no SYN scanning) — `active.ports`.
-- [ ] Service detection via banner/TLS/HTTP heuristics (no intrusive probes).
+- [x] Service identification via port map, TLS handshake, and a single HTTP
+  `HEAD` (no banner prompting, no intrusive probes) — `active.services`.
 - [ ] HTTP probing: status, title, redirect chain (scope-checked), response hashes.
 - [ ] TLS analysis: certificate chain, SANs, expiry, protocol/cipher summary.
 - [ ] Web crawler: bounded depth/pages, robots/sitemap awareness, same-scope only.
@@ -229,9 +230,13 @@ integration test uses a local fixture server; no exploitation logic exists.
 **Status:** in progress. `active.ports` ships with unit and CLI integration
 tests, port-scope checks in the matcher and guard, a fake-connector test double
 that keeps the suite offline, rate-limit and cancellation coverage, and its own
-documentation. Service detection, HTTP probing, TLS analysis, crawling, header
-and technology fingerprinting, method checks, and screenshots remain unimplemented.
-Verified on WSL Ubuntu with Python 3.12.16. See [ACTIVE.md](ACTIVE.md).
+documentation. `active.services` declares `active.ports` as a dependency, which
+the engine honours by splitting same-category modules into consecutive
+sub-phases; it consumes port-scan assets, falls back to its own bounded scan,
+and records port-map, HTTP `HEAD`, and TLS handshake metadata. HTTP probing, TLS
+analysis, crawling, header and technology fingerprinting, method checks, and
+screenshots remain unimplemented. Verified on WSL Ubuntu with Python 3.12.16.
+See [ACTIVE.md](ACTIVE.md).
 
 ---
 

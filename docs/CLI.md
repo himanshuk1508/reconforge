@@ -2,9 +2,10 @@
 
 This document describes the commands that exist in the current tree. Passive
 scanning, bounded subdomain discovery (including opt-in recursion), deterministic
-merge and confidence scoring, scope-checked HTTP alive checks, and a bounded TCP
-connect port scanner are available; the remaining active checks, fuzzing, OSINT,
-reporting, and `workspace export` remain planned.
+merge and confidence scoring, scope-checked HTTP alive checks, a bounded TCP
+connect port scanner, and conservative service identification are available; the
+remaining active checks, fuzzing, OSINT, reporting, and `workspace export`
+remain planned.
 
 The entry point is the `reconforge` console script:
 
@@ -250,6 +251,7 @@ reconforge scan example.com --module subdomain.bruteforce
 reconforge scan example.com -m subdomain.passive -m subdomain.merge
 reconforge scan example.com -m subdomain.bruteforce -m subdomain.alive --authorized
 reconforge scan example.com --module active.ports --authorized
+reconforge scan example.com -m active.ports -m active.services --authorized
 reconforge scan example.com --profile standard --authorized
 reconforge scan --resume scan_abc123
 ```
@@ -257,11 +259,14 @@ reconforge scan --resume scan_abc123
 `safe` (the default profile) runs passive modules, `subdomain.passive`, and the
 network-free `subdomain.merge` pass but does not run DNS brute force. Select
 `standard`/`deep` or pass `--module subdomain.bruteforce` to opt in to brute
-force. `subdomain.alive` and `active.ports` are active modules, so selecting
-either requires `--authorized`; `subdomain.merge` needs no authorization because
-it performs no network work. `active.ports` scans the target and earlier in-scope
-host assets for open TCP ports; see [ACTIVE.md](ACTIVE.md) for its bounds and
-port-scope behaviour.
+force. `subdomain.alive`, `active.ports`, and `active.services` are active modules, so
+selecting any of them requires `--authorized`; `subdomain.merge` needs no
+authorization because it performs no network work. `active.ports` scans the
+target and earlier in-scope host assets for open TCP ports. `active.services`
+declares `active.ports` as a dependency, consumes its `service` assets, and
+identifies them through a port map, one HTTP `HEAD`, and a TLS handshake; when no
+port-scan assets are available it runs its own bounded connect scan. See
+[ACTIVE.md](ACTIVE.md) for bounds and scope behaviour.
 
 ## Exit codes
 

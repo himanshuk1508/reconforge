@@ -213,12 +213,18 @@ A change is done only when all of the following are true:
   resolves through the scope guard, pins validated address literals, filters
   configured ports through `allow.ports`, shares the rate limiter, and reports
   open/closed/timeout/error probe outcomes without sending application data.
+  `active.services` declares `active.ports` as a dependency, consumes its
+  `service` assets after a same-category sub-phase split, maps ports to service
+  names, sends one scope-checked `HEAD` to web ports, and records TLS handshake
+  and verified certificate metadata. It falls back to its own bounded connect
+  scan when no port-scan assets are available and never prompts for banners.
   Port scope checks live in `ScopeMatcher.check_port()` and
-  `ScopeGuard.require_port()`; TCP probing lives in `net.ports.TcpConnector`.
-  Unit and CLI integration coverage keep the suite offline through fake
-  resolvers and connectors. Verified on WSL Ubuntu with Python 3.12.16. Service
-  detection, HTTP probing, TLS analysis, crawling, header/technology
-  fingerprinting, method checks, and screenshots are **not implemented**.
+  `ScopeGuard.require_port()`; TCP probing lives in `net.ports.TcpConnector` and
+  TLS handshake inspection in `net.tls.TlsInspector`. Unit and CLI integration
+  coverage keep the suite offline through fake resolvers and connectors.
+  Verified on WSL Ubuntu with Python 3.12.16. HTTP probing, TLS analysis,
+  crawling, header/technology fingerprinting, method checks, and screenshots are
+  **not implemented**.
 - No fuzzing, OSINT, reporting, or broader active reconnaissance modules exist
   yet. Do not claim otherwise.
 

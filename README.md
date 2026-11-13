@@ -28,9 +28,11 @@ reconnaissance tools are supported but never mandatory.
 > (deterministic cross-module deduplication and confidence scoring), and
 > `subdomain.alive` (scope-checked HEAD/GET checks over assets discovered
 > earlier in the scan). Phase 5 begins with `active.ports`, a bounded,
-> rate-limited, scope-checked TCP connect scanner. Service detection, HTTP
-> probing, TLS analysis, crawling, fuzzing, OSINT, and reporting remain planned;
-> see [docs/ROADMAP.md](docs/ROADMAP.md).
+> rate-limited, scope-checked TCP connect scanner, and `active.services`, which
+> consumes its `service` assets, maps ports to service names, sends a single
+> scope-checked `HEAD` to web ports, and records verified TLS handshake metadata.
+> HTTP probing, TLS analysis, crawling, fuzzing, OSINT, and reporting remain
+> planned; see [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What works today
 
@@ -54,17 +56,19 @@ reconforge scan example.com --module subdomain.passive
 reconforge scan example.com --module subdomain.bruteforce
 reconforge scan example.com -m subdomain.bruteforce -m subdomain.alive --authorized
 reconforge scan example.com --module active.ports --authorized
+reconforge scan example.com -m active.ports -m active.services --authorized
 ```
 
 The CLI exposes environment/configuration inspection, workspace lifecycle, the
 `scan` workflow, bounded subdomain discovery (including opt-in recursion),
-deterministic merge and confidence scoring, scope-checked HTTP alive checks, and
-a bounded TCP connect port scanner. Service detection, HTTP probing, TLS
-analysis, crawling, fuzzing, OSINT, reporting, and `workspace export` remain
-planned. See [docs/PASSIVE.md](docs/PASSIVE.md) for the passive modules,
-[docs/SUBDOMAINS.md](docs/SUBDOMAINS.md) for subdomain discovery, wildcard
-filtering, permutations, recursion, merge, and alive checks, and
-[docs/ACTIVE.md](docs/ACTIVE.md) for active reconnaissance and port scanning.
+deterministic merge and confidence scoring, scope-checked HTTP alive checks, a
+bounded TCP connect port scanner, and conservative service identification.
+HTTP probing, TLS analysis, crawling, fuzzing, OSINT, reporting, and
+`workspace export` remain planned. See [docs/PASSIVE.md](docs/PASSIVE.md) for the
+passive modules, [docs/SUBDOMAINS.md](docs/SUBDOMAINS.md) for subdomain
+discovery, wildcard filtering, permutations, recursion, merge, and alive checks,
+and [docs/ACTIVE.md](docs/ACTIVE.md) for active reconnaissance, port scanning,
+and service identification.
 
 ---
 
@@ -114,8 +118,8 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the full security model.
 | Passive recon | DNS records, DNSSEC, SPF/DKIM/DMARC, certificate transparency, Wayback, RDAP, reverse DNS, ASN, IP intelligence, public email discovery, technology intelligence | Phase 3 complete |
 | Subdomains | passive aggregation (crt.sh, Wayback), DNS brute force, permutations, recursive enumeration, target and per-parent wildcard detection and filtering, A/AAAA/CNAME validation, deterministic merge and confidence scoring, scope-checked HTTP alive checks | Phase 4 complete |
 | Subdomains, future | standalone permutation/validation modules and shard-level resumption | Backlog |
-| Active recon | bounded, rate-limited, scope-checked TCP connect port scanning | Phase 5 in progress |
-| Active recon, future | service detection, HTTP probing, TLS analysis, crawling, screenshots, methods, headers, technology fingerprinting | Planned (Phase 5) |
+| Active recon | bounded TCP connect port scanning and conservative port-map/TLS/HTTP service identification | Phase 5 in progress |
+| Active recon, future | HTTP probing, TLS analysis, crawling, screenshots, methods, headers, technology fingerprinting | Planned (Phase 5) |
 | Fuzzing | directories, files, extensions, backups, parameters, virtual hosts, APIs, Swagger/OpenAPI, GraphQL, JavaScript endpoints, recursive discovery | Planned (Phase 6) |
 | OSINT | GitHub public data, document metadata, domain/email/company intelligence, historical assets, cloud exposure indicators | Planned (Phase 7) |
 | Vulnerability intel | Nuclei integration, CVE lookup, exposure correlation, configuration analysis | Planned (Phase 7) |

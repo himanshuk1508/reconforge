@@ -178,11 +178,14 @@ The engine groups planned modules by `ModuleCategory` into sequential phases. A
 phase completes and persists before the next begins, so later phases can read
 earlier results. After each phase the engine builds a deduplicated asset set from
 both returned and streamed assets and injects it through
-`ExecutionContext.known_assets`. Same-phase modules do not see each other's
-assets. Three modules consume this contract: `subdomain.merge` deduplicates and
-scores the earlier-phase host assets, `subdomain.alive` probes only in-scope
-`domain`, `subdomain`, and `host` assets that sit at or below the scan target,
-and `active.ports` scans the target plus those same in-scope host assets.
+`ExecutionContext.known_assets`. Modules in the same phase do not see each
+other's assets by default; a module that declares a same-category dependency
+starts a new sub-phase, so the dependency's assets are persisted and injected
+before it runs. Four modules consume this contract: `subdomain.merge`
+deduplicates and scores the earlier-phase host assets, `subdomain.alive` probes
+only in-scope `domain`, `subdomain`, and `host` assets that sit at or below the
+scan target, `active.ports` scans the target plus those same in-scope host
+assets, and `active.services` consumes the `service` assets from `active.ports`.
 
 ---
 
@@ -433,8 +436,16 @@ names, opens a connection with a hard timeout, closes it immediately, and report
 `open`, `closed`, `timeout`, or `error` as a probe outcome. `active.ports`
 resolves each candidate host through `ScopeGuard.require_host()`, pins the
 unwrapped address literals, checks every port with `require_port()`, and takes a
-token from the shared `HostRateLimiter` before each attempt. See
-[ACTIVE.md](ACTIVE.md).
+token from the shared `HostRateLimiter` before each attempt.
+
+`active.services` consumes those `service` assets, or falls back to the same
+bounded connect scan. It maps ports to names from a fixed table, sends one
+scope-checked `HEAD` through `ScopedHttpClient` to web ports, and uses
+`net.tls.TlsInspector` (injected on `ExecutionContext.tls`) on TLS ports. The
+inspector opens a handshake-only connection, tries certificate verification
+first, and retries unverified so an untrusted endpoint is still classified as
+TLS without vouching for its certificate. It never prompts for banners or sends
+application payloads. See [ACTIVE.md](ACTIVE.md).
 
 Screenshots (Phase 5) use Playwright in a subprocess/worker with the same scope
 guard and a hard navigation timeout. Playwright is an optional extra; absence
@@ -767,6 +778,8 @@ reconforge/
 │       ├── net/                  # Phase 1
 │       │   ├── client.py         # HTTPX client factory
 │       │   ├── dns.py            # cached async resolver
+│       │   ├── ports.py          # bounded TCP connect probes (Phase 5)
+│       │   ├── tls.py            # handshake-only TLS inspection (Phase 5)
 │       │   ├── ratelimit.py      # token buckets
 │       │   └── useragent.py
 │       ├── models/               # Phase 1
@@ -783,9 +796,9 @@ reconforge/
 │       │   │                     # tech.py
 │       │   ├── subdomains/       # passive.py, bruteforce.py, merge.py,
 │       │   │                     # alive.py, _shared.py
-│       │   ├── active/           # ports.py (implemented); http_probe.py, tls.py,
-│       │   │                     # crawl.py, headers.py, tech.py, methods.py,
-│       │   │                     # screenshots.py (planned)
+│       │   ├── active/           # ports.py and services.py (implemented);
+│       │   │                     # http_probe.py, tls.py, crawl.py, headers.py,
+│       │   │                     # tech.py, methods.py, screenshots.py (planned)
 │       │   ├── fuzz/             # discovery.py, backups.py, params.py,
 │       │   │                     # vhost.py, api_schema.py, graphql.py, js_parser.py
 │       │   ├── osint/            # github.py, documents.py, domain_intel.py,

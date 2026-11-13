@@ -222,13 +222,15 @@ A change is done only when all of the following are true:
   services it identified, sends one scope-checked `GET` per web target, and
   records status, title, redirect chain, response hash, and basic response
   metadata. It falls back to direct host probing only when no service assets
-  exist. Port scope checks live in `ScopeMatcher.check_port()` and
-  `ScopeGuard.require_port()`; TCP probing lives in `net.ports.TcpConnector` and
-  TLS handshake inspection in `net.tls.TlsInspector`. Unit and CLI integration
-  coverage keep the suite offline through fake resolvers and connectors.
-  Verified on WSL Ubuntu with Python 3.12.16. TLS analysis, crawling,
-  header/technology fingerprinting, method checks, and screenshots are **not
-  implemented**.
+  exist. `active.tls` also declares `active.services` as a dependency, re-inspects
+  TLS endpoints with a handshake-only probe, and records protocol, cipher,
+  certificate, chain fingerprints, expiry state, and issue findings. Port scope
+  checks live in `ScopeMatcher.check_port()` and `ScopeGuard.require_port()`;
+  TCP probing lives in `net.ports.TcpConnector` and TLS handshake inspection in
+  `net.tls.TlsInspector`. Unit and CLI integration coverage keep the suite
+  offline through fake resolvers and connectors. Verified on WSL Ubuntu with
+  Python 3.12.16. Crawling, header/technology fingerprinting, method checks, and
+  screenshots are **not implemented**.
 - No fuzzing, OSINT, reporting, or broader active reconnaissance modules exist
   yet. Do not claim otherwise.
 

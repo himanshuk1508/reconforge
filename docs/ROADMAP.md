@@ -216,7 +216,8 @@ Deliverables:
   `HEAD` (no banner prompting, no intrusive probes) — `active.services`.
 - [x] HTTP probing: status, title, redirect chain (scope-checked), response hashes
   — `active.http`.
-- [ ] TLS analysis: certificate chain, SANs, expiry, protocol/cipher summary.
+- [x] TLS analysis: certificate chain, SANs, expiry, protocol/cipher summary
+  — `active.tls`.
 - [ ] Web crawler: bounded depth/pages, robots/sitemap awareness, same-scope only.
 - [ ] HTTP method checks limited to scope-allowed methods; `OPTIONS` where safe.
 - [ ] Security header analysis.
@@ -237,9 +238,11 @@ sub-phases; it consumes port-scan assets, falls back to its own bounded scan,
 and records port-map, HTTP `HEAD`, and TLS handshake metadata. `active.http`
 declares `active.services` as a dependency, consumes the web services it
 identified, sends one scope-checked `GET` per web target, and records status,
-title, redirect chain, and response hashes. TLS analysis, crawling, header and
-technology fingerprinting, method checks, and screenshots remain unimplemented.
-Verified on WSL Ubuntu with Python 3.12.16. See [ACTIVE.md](ACTIVE.md).
+title, redirect chain, and response hashes. `active.tls` re-inspects identified
+TLS endpoints and records protocol, cipher, certificate, chain fingerprints,
+expiry state, and issue findings. Crawling, header and technology
+fingerprinting, method checks, and screenshots remain unimplemented. Verified on
+WSL Ubuntu with Python 3.12.16. See [ACTIVE.md](ACTIVE.md).
 
 ---
 

@@ -181,12 +181,13 @@ both returned and streamed assets and injects it through
 `ExecutionContext.known_assets`. Modules in the same phase do not see each
 other's assets by default; a module that declares a same-category dependency
 starts a new sub-phase, so the dependency's assets are persisted and injected
-before it runs. Five modules consume this contract: `subdomain.merge`
+before it runs. Six modules consume this contract: `subdomain.merge`
 deduplicates and scores the earlier-phase host assets, `subdomain.alive` probes
 only in-scope `domain`, `subdomain`, and `host` assets that sit at or below the
 scan target, `active.ports` scans the target plus those same in-scope host
-assets, `active.services` consumes the `service` assets from `active.ports`, and
-`active.http` consumes the web `service` assets from `active.services`. When a
+assets, `active.services` consumes the `service` assets from `active.ports`,
+`active.http` consumes the web `service` assets from `active.services`, and
+`active.tls` consumes the TLS `service` assets from `active.services`. When a
 later module re-emits an asset with richer attributes, the merge keeps the
 earlier keys and lets the later module's values win, while `module_sources`
 accumulates every contributor.
@@ -459,6 +460,16 @@ redirect chain, and response metadata. Only when no service assets exist does it
 fall back to direct host probing, trying the configured schemes in order. It
 does not crawl, submit forms, or send state-changing methods. See
 [ACTIVE.md](ACTIVE.md).
+
+`active.tls` consumes the `service` assets marked `tls: true` and re-inspects
+each endpoint with one handshake-only connection through the same inspector. It
+uses the negotiated protocol, cipher, ALPN, certificate metadata, and the
+inspector's fingerprint and optional chain fingerprints to emit enriched
+`service` assets, unique `certificate` assets, and findings for untrusted,
+expired, expiring, and weak-protocol endpoints. When no TLS service assets exist
+it performs its own bounded fallback connect scan over its TLS port list. It
+does not enumerate cipher suites, grade configurations, or send application
+data. See [ACTIVE.md](ACTIVE.md).
 
 Screenshots (Phase 5) use Playwright in a subprocess/worker with the same scope
 guard and a hard navigation timeout. Playwright is an optional extra; absence
@@ -809,8 +820,8 @@ reconforge/
 │       │   │                     # tech.py
 │       │   ├── subdomains/       # passive.py, bruteforce.py, merge.py,
 │       │   │                     # alive.py, _shared.py
-│       │   ├── active/           # ports.py, services.py, http.py (implemented);
-│       │   │                     # tls.py, crawl.py, headers.py,
+│       │   ├── active/           # ports.py, services.py, http.py, tls.py
+│       │   │                     # (implemented); crawl.py, headers.py,
 │       │   │                     # tech.py, methods.py, screenshots.py (planned)
 │       │   ├── fuzz/             # discovery.py, backups.py, params.py,
 │       │   │                     # vhost.py, api_schema.py, graphql.py, js_parser.py

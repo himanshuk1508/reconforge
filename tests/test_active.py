@@ -11,9 +11,10 @@ import pytest
 from reconforge.config.schema import AppConfig, RateLimitConfig
 from reconforge.core.cancellation import CancellationToken
 from reconforge.core.context import ExecutionContext
-from reconforge.core.errors import ScanCancelled
+from reconforge.core.errors import NetworkError, ScanCancelled, ScopeViolation
 from reconforge.models.assets import Asset
 from reconforge.models.enums import AssetKind, ModuleStatus
+from reconforge.modules.active.http import ActiveHttpModule, HttpProbeConfig
 from reconforge.modules.active.ports import ActivePortsModule, PortScanConfig
 from reconforge.modules.active.services import ActiveServicesModule, ServiceDetectConfig
 from reconforge.net import ports as net_ports
@@ -50,8 +51,13 @@ class RecordingLimiter:
 class FakeHttp:
     """Returns configured response snapshots and records scoped requests."""
 
-    def __init__(self, responses: dict[str, HttpResult] | None = None) -> None:
+    def __init__(
+        self,
+        responses: dict[str, HttpResult] | None = None,
+        failures: dict[str, BaseException] | None = None,
+    ) -> None:
         self.responses = responses or {}
+        self.failures = failures or {}
         self.calls: list[tuple[str, str, int | None]] = []
 
     async def request(
@@ -64,6 +70,9 @@ class FakeHttp:
         max_redirects: int | None = None,
     ) -> HttpResult:
         self.calls.append((method, url, max_redirects))
+        failure = self.failures.get(url)
+        if failure is not None:
+            raise failure
         return self.responses.get(url, HttpResult(url=url, status_code=200))
 
 
@@ -687,3 +696,218 @@ async def test_tls_inspector_rejects_invalid_arguments() -> None:
         await TlsInspector().inspect(
             "93.184.216.34", 443, server_hostname="example.com", timeout_s=0
         )
+
+
+def _web_service(host: str, port: int, scheme: str) -> Asset:
+    return Asset.create(
+        AssetKind.SERVICE,
+        f"{host}:{port}/tcp",
+        in_scope=True,
+        attributes={
+            "source": "active.services",
+            "host": host,
+            "port": port,
+            "protocol": "tcp",
+            "service": scheme,
+            "http_scheme": scheme,
+        },
+    )
+
+
+async def test_http_probe_consumes_web_service_assets() -> None:
+    content = b"<html><head><title>  Example &amp;   Co </title></head></html>"
+    http = FakeHttp(
+        {
+            "https://example.com:443/": HttpResult(
+                url="https://example.com:443/home",
+                status_code=200,
+                headers={
+                    "server": "nginx",
+                    "content-type": "text/html; charset=utf-8",
+                },
+                content=content,
+                redirects=("https://example.com:443/home",),
+                elapsed_ms=12.5,
+            )
+        }
+    )
+
+    result = await ActiveHttpModule().run(
+        _context(
+            FakeTcp(),
+            known_assets=(
+                _web_service("example.com", 443, "https"),
+                _known_service("example.com", 22, "93.184.216.34"),
+            ),
+            http=http,
+        ),
+        HttpProbeConfig(),
+    )
+
+    assert result.status is ModuleStatus.OK
+    assert http.calls == [("GET", "https://example.com:443/", 5)]
+    assets = {asset.value: asset for asset in result.assets}
+    assert set(assets) == {"https://example.com/home"}
+    asset = assets["https://example.com/home"]
+    assert asset.kind is AssetKind.URL
+    assert asset.attributes["status_code"] == 200
+    assert asset.attributes["title"] == "Example & Co"
+    assert asset.attributes["server"] == "nginx"
+    assert asset.attributes["content_type"] == "text/html; charset=utf-8"
+    assert asset.attributes["redirected"] is True
+    assert asset.attributes["redirects"] == ["https://example.com:443/home"]
+    assert asset.attributes["content_length"] == len(content)
+    assert asset.attributes["port"] == 443
+    assert asset.attributes["scheme"] == "https"
+    assert asset.attributes["host"] == "example.com"
+    assert asset.attributes["target_source"] == "active.services"
+    assert len(str(asset.attributes["content_sha256"])) == 64
+    assert result.metrics["responded"] == 1
+    assert result.metrics["redirected"] == 1
+    assert result.findings[0].evidence["targets"] == 1
+
+
+async def test_http_probe_falls_back_when_no_service_assets() -> None:
+    http = FakeHttp(
+        responses={"http://example.com/": HttpResult(url="http://example.com/", status_code=204)},
+        failures={"https://example.com/": NetworkError("connection refused")},
+    )
+
+    result = await ActiveHttpModule().run(
+        _context(FakeTcp(), http=http),
+        HttpProbeConfig(),
+    )
+
+    assert http.calls == [
+        ("GET", "https://example.com/", 5),
+        ("GET", "http://example.com/", 5),
+    ]
+    assert {asset.value for asset in result.assets} == {"http://example.com/"}
+    assert result.metrics["targets"] == 1
+    assert result.metrics["responded"] == 1
+    assert result.metrics["failed"] == 1
+    assert result.metrics["errors"] == 0
+
+
+async def test_http_probe_skips_when_services_are_not_web() -> None:
+    http = FakeHttp()
+
+    result = await ActiveHttpModule().run(
+        _context(
+            FakeTcp(),
+            known_assets=(_known_service("example.com", 22, "93.184.216.34"),),
+            http=http,
+        ),
+        HttpProbeConfig(),
+    )
+
+    assert result.status is ModuleStatus.SKIPPED
+    assert http.calls == []
+    assert "none identified as a web service" in result.notes[0]
+
+
+async def test_http_probe_reports_scope_violations_as_errors() -> None:
+    http = FakeHttp(
+        failures={
+            "https://example.com:443/": ScopeViolation(
+                "redirect escaped scope",
+                target="http://elsewhere.invalid/",
+            )
+        }
+    )
+
+    result = await ActiveHttpModule().run(
+        _context(
+            FakeTcp(),
+            known_assets=(_web_service("example.com", 443, "https"),),
+            http=http,
+        ),
+        HttpProbeConfig(),
+    )
+
+    assert result.status is ModuleStatus.PARTIAL
+    assert [error.code for error in result.errors] == ["scope.denied"]
+    assert result.metrics["errors"] == 1
+    assert result.metrics["failed"] == 0
+    assert result.assets == ()
+
+
+async def test_http_probe_cancels_before_requesting() -> None:
+    token = CancellationToken()
+    token.cancel("operator stop")
+    http = FakeHttp()
+
+    with pytest.raises(ScanCancelled):
+        await ActiveHttpModule().run(
+            _context(
+                FakeTcp(),
+                known_assets=(_web_service("example.com", 443, "https"),),
+                http=http,
+                cancel=token,
+            ),
+            HttpProbeConfig(),
+        )
+
+    assert http.calls == []
+
+
+async def test_http_probe_truncates_titles_and_ignores_blank_ones() -> None:
+    long_title = "a" * 500
+    http = FakeHttp(
+        {
+            "https://example.com:443/": HttpResult(
+                url="https://example.com:443/",
+                status_code=200,
+                content=f"<title>{long_title}</title>".encode(),
+            )
+        }
+    )
+
+    result = await ActiveHttpModule().run(
+        _context(
+            FakeTcp(),
+            known_assets=(
+                _web_service("example.com", 443, "https"),
+                _web_service("example.com", 8443, "https"),
+            ),
+            http=http,
+        ),
+        HttpProbeConfig(),
+    )
+
+    assets = {asset.value: asset for asset in result.assets}
+    assert len(str(assets["https://example.com/"].attributes["title"])) == 200
+
+    blank = FakeHttp(
+        {
+            "https://example.com:443/": HttpResult(
+                url="https://example.com:443/",
+                status_code=200,
+                content=b"<title>   </title>",
+            )
+        }
+    )
+    blank_result = await ActiveHttpModule().run(
+        _context(
+            FakeTcp(),
+            known_assets=(_web_service("example.com", 443, "https"),),
+            http=blank,
+        ),
+        HttpProbeConfig(),
+    )
+    assert "title" not in blank_result.assets[0].attributes
+
+
+def test_http_probe_config_bounds() -> None:
+    assert HttpProbeConfig(schemes="https").schemes == ("https",)
+    assert HttpProbeConfig(schemes=["https", "https"]).schemes == ("https",)
+    with pytest.raises(ValueError, match="max_hosts"):
+        HttpProbeConfig(max_hosts=0)
+    with pytest.raises(ValueError, match="concurrency"):
+        HttpProbeConfig(concurrency=0)
+    with pytest.raises(ValueError, match="unsupported scheme"):
+        HttpProbeConfig(schemes=("ftp",))
+    with pytest.raises(ValueError, match="at least one scheme"):
+        HttpProbeConfig(schemes=())
+    with pytest.raises(ValueError, match="max_redirects"):
+        HttpProbeConfig(max_redirects=11)

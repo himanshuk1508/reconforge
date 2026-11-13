@@ -22,6 +22,7 @@ from reconforge.models.results import ModuleError, ModuleResult
 from reconforge.modules.active._shared import (
     DEFAULT_PORTS,
     allowed_ports,
+    authority,
     candidate_hosts,
     normalize_ports,
     probe_ports,
@@ -200,7 +201,7 @@ class ActiveServicesModule(BaseModule[ServiceDetectConfig]):
 
                 if config.probe_http and candidate.port in HTTP_PORTS:
                     scheme = HTTP_PORTS[candidate.port]
-                    url = f"{scheme}://{_authority(candidate.host)}:{candidate.port}/"
+                    url = f"{scheme}://{authority(candidate.host)}:{candidate.port}/"
                     try:
                         response = await ctx.http.request("HEAD", url, max_redirects=0)
                     except ReconForgeError:
@@ -367,10 +368,6 @@ def _known_service_candidates(
 
 def _service_name(port: int) -> str:
     return SERVICE_BY_PORT.get(port, "unknown")
-
-
-def _authority(host: str) -> str:
-    return f"[{host}]" if ":" in host else host
 
 
 def _with_http(identified: _Identified, status: int, server: str | None) -> _Identified:

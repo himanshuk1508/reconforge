@@ -584,6 +584,9 @@ def _merge_known_asset(existing: Asset | None, incoming: Asset) -> Asset:
     if existing is None:
         return incoming
     attributes = dict(existing.attributes)
+    for key, value in incoming.attributes.items():
+        if key != "module_sources":
+            attributes[key] = value
     sources = _asset_sources(existing) | _asset_sources(incoming)
     if sources:
         attributes["module_sources"] = sorted(sources)
@@ -598,7 +601,11 @@ def _merge_known_asset(existing: Asset | None, incoming: Asset) -> Asset:
     )
     if data_sources:
         attributes["sources"] = list(dict.fromkeys(data_sources))
-    return dataclasses.replace(existing, attributes=attributes)
+    return dataclasses.replace(
+        existing,
+        in_scope=existing.in_scope and incoming.in_scope,
+        attributes=attributes,
+    )
 
 
 def _asset_sources(asset: Asset) -> set[str]:

@@ -397,7 +397,7 @@ def build_plan(
         selected = [module for module in selected if not module.requires_network]
 
     unique = {module.slug: module for module in selected}
-    ordered = sorted(unique.values(), key=_module_order)
+    ordered = _order_modules(sorted(unique.values(), key=_module_order))
     if not ordered:
         detail = "offline mode excludes every selected module" if offline else None
         raise ProfileError(f"profile {profile.name} selects no runnable modules", detail=detail)
@@ -430,6 +430,40 @@ def build_plan(
 
 def _module_order(module: Any) -> tuple[int, str]:
     return (CATEGORY_ORDER.index(module.category), module.slug)
+
+
+def _order_modules(modules: list[Any]) -> list[Any]:
+    """Place declared dependencies before dependants within their category.
+
+    Cross-category dependencies are already satisfied by category order. The
+    topological pass is stable: modules that are ready keep their slug order.
+    A dependency cycle falls back to the original order rather than looping.
+    """
+
+    ordered: list[Any] = []
+    for category in CATEGORY_ORDER:
+        group = [module for module in modules if module.category is category]
+        ordered.extend(_order_group(group))
+    return ordered
+
+
+def _order_group(group: list[Any]) -> list[Any]:
+    pending = list(group)
+    available: list[Any] = []
+    placed: set[str] = set()
+    group_slugs = {module.slug for module in group}
+    while pending:
+        for index, module in enumerate(pending):
+            dependencies = set(module.dependencies) & group_slugs
+            if dependencies <= placed:
+                available.append(module)
+                placed.add(module.slug)
+                pending.pop(index)
+                break
+        else:
+            available.extend(pending)
+            break
+    return available
 
 
 def _build_config(

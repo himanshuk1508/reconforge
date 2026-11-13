@@ -15,7 +15,7 @@ from reconforge.config.loader import AppPaths
 from reconforge.config.schema import AppConfig
 from reconforge.core.cancellation import CancellationToken
 from reconforge.core.context import ExecutionContext
-from reconforge.core.engine import ScanEngine, ScanRequest
+from reconforge.core.engine import ScanEngine, ScanRequest, _merge_known_asset
 from reconforge.core.errors import (
     AuthorizationRequired,
     ProfileError,
@@ -531,6 +531,32 @@ async def test_engine_splits_same_category_dependencies(storage: Storage) -> Non
 
     assert summary.status is ScanStatus.COMPLETED
     assert SEEN_KNOWN == [("example.com:443/tcp",)]
+
+
+def test_merge_known_asset_keeps_later_attributes() -> None:
+    early = Asset.create(
+        AssetKind.SERVICE,
+        "example.com:443/tcp",
+        attributes={"source": "active.ports", "port": 443, "address": "93.184.216.34"},
+    )
+    late = Asset.create(
+        AssetKind.SERVICE,
+        "example.com:443/tcp",
+        attributes={
+            "source": "active.services",
+            "service": "https",
+            "http_scheme": "https",
+        },
+    )
+
+    merged = _merge_known_asset(early, late)
+
+    assert merged.in_scope is True
+    assert merged.attributes["service"] == "https"
+    assert merged.attributes["http_scheme"] == "https"
+    assert merged.attributes["port"] == 443
+    assert merged.attributes["address"] == "93.184.216.34"
+    assert merged.attributes["module_sources"] == ["active.ports", "active.services"]
 
 
 async def test_engine_merges_asset_sources_across_modules(storage: Storage) -> None:

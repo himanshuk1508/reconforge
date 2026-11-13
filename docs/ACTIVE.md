@@ -5,14 +5,14 @@ module in this phase requires both a confirmed scope file and the `--authorized`
 CLI flag. Active modules use the shared scope guard and never open a connection
 until the hostname, resolved addresses, and port have passed validation.
 
-Phase 5 is **in progress**. `active.ports` and `active.services` are implemented;
-the rest of the phase remains planned.
+Phase 5 is **in progress**. `active.ports`, `active.services`, and `active.http`
+are implemented; the rest of the phase remains planned.
 
 | Slug | Name | Target traffic | Status |
 | --- | --- | --- | --- |
 | `active.ports` | Active TCP port scanner | TCP connect attempts, no payload | Implemented |
 | `active.services` | Service identification | Port-map inference, one scoped `HEAD`, TLS handshake | Implemented |
-| `active.http` | HTTP probing | Planned | Not implemented |
+| `active.http` | HTTP probing | One scoped `GET` per web service | Implemented |
 | `active.tls` | TLS analysis | Planned | Not implemented |
 | `active.crawl` | Web crawler | Planned | Not implemented |
 | `active.headers` | Security header analysis | Planned | Not implemented |
@@ -175,14 +175,84 @@ reconforge scan example.com --profile lab-services.yml --authorized
 
 ---
 
+## `active.http`
+
+Bounded HTTP probing. The module prefers `service` assets that `active.services`
+marked with an `http_scheme` and declares `active.services` as a dependency, so
+the engine runs it in a later sub-phase with the identified services injected.
+When service assets exist but none are web, the module skips instead of falling
+back. When no service assets exist at all (for example, `-m active.http` alone),
+it probes the target plus earlier in-scope host assets directly, trying the
+configured schemes in order and keeping the first response per host.
+
+For each web target it sends exactly one scope-checked `GET` through
+`ScopedHttpClient`, which validates the initial URL and every redirect hop. It
+records:
+
+- status code and final URL after the scope-checked redirect chain;
+- the page title from the first 256 KiB of the response, entity-decoded,
+  whitespace-collapsed, and capped at 200 characters;
+- SHA-256 and byte length of the bounded response body;
+- `server`, `content-type`, redirect count, scheme, port, and elapsed time;
+- the originating service asset (or the direct-probe fallback) as
+  `target_source`.
+
+It does **not** submit forms or credentials, send state-changing methods, crawl
+links, or follow out-of-scope redirects. Scope violations are module errors;
+ordinary network timeouts and connection failures are counted as failed probes
+without failing the module.
+
+| Key | Default | Bounds | Meaning |
+| --- | --- | --- | --- |
+| `max_hosts` | `50` | 1–1000 | Hosts considered from service or fallback assets. |
+| `concurrency` | `5` | 1–50 | Concurrent probes. |
+| `schemes` | `["https", "http"]` | non-empty, `http`/`https` | Fallback scheme order per host. |
+| `max_redirects` | `5` | 0–10 | Scope-checked redirects followed per request. |
+
+### Metrics and findings
+
+The module records `hosts`, `targets`, `responded`, `redirected`, `failed`, and
+`errors`. `failed` counts probe attempts that ended in a network error; a host
+can fail one scheme and still respond on the next. One aggregate `active.http`
+finding lists a bounded sample of status codes, titles, and redirect counts.
+
+### Example
+
+```yaml
+version: 1
+name: lab-http
+description: Identify web services, then probe their front page.
+modules: [active.ports, active.services, active.http]
+options:
+  active.ports:
+    ports: [80, 443]
+    max_hosts: 5
+  active.services:
+    max_hosts: 5
+  active.http:
+    max_hosts: 5
+    max_redirects: 3
+requires_authorization: true
+```
+
+```bash
+reconforge scan example.com --profile lab-http.yml --authorized
+```
+
+---
+
 ## Current limitations
 
-- HTTP probing, TLS analysis, crawling, header analysis, technology
-  fingerprinting, method checks, and screenshots are not implemented.
+- TLS analysis, crawling, header analysis, technology fingerprinting, method
+  checks, and screenshots are not implemented.
+- HTTP probing fetches only one document per web service. It does not parse
+  forms, follow links, or download additional resources.
 - Service names come from a static port table. The module does not inspect
   banners or protocol responses for version information.
+- `active.http` records the final response hash and title, but it does not detect
+  soft-404 pages or compare responses across hosts.
 - `active.services` records certificate subject, issuer, serial, validity dates,
   and SANs, but it does not build a chain, grade the configuration, or enumerate
   supported protocols and ciphers.
-- Neither module has per-port shard checkpointing; an interrupted run restarts
-  the module and relies on asset deduplication.
+- None of the active modules has per-port or per-host shard checkpointing; an
+  interrupted run restarts the module and relies on asset deduplication.

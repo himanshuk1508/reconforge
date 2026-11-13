@@ -104,6 +104,12 @@ def allowed_ports(ctx: ExecutionContext, ports: Iterable[int]) -> tuple[tuple[in
     return tuple(allowed), filtered
 
 
+def authority(host: str) -> str:
+    """Render a host for a URL authority, bracketing IPv6 literals."""
+
+    return f"[{host}]" if ":" in host else host
+
+
 async def resolve_hosts(
     ctx: ExecutionContext,
     hosts: Sequence[str],
@@ -170,6 +176,7 @@ __all__ = [
     "DEFAULT_PORTS",
     "HOST_KINDS",
     "allowed_ports",
+    "authority",
     "candidate_hosts",
     "normalize_ports",
     "probe_ports",

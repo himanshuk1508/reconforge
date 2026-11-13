@@ -181,11 +181,15 @@ both returned and streamed assets and injects it through
 `ExecutionContext.known_assets`. Modules in the same phase do not see each
 other's assets by default; a module that declares a same-category dependency
 starts a new sub-phase, so the dependency's assets are persisted and injected
-before it runs. Four modules consume this contract: `subdomain.merge`
+before it runs. Five modules consume this contract: `subdomain.merge`
 deduplicates and scores the earlier-phase host assets, `subdomain.alive` probes
 only in-scope `domain`, `subdomain`, and `host` assets that sit at or below the
 scan target, `active.ports` scans the target plus those same in-scope host
-assets, and `active.services` consumes the `service` assets from `active.ports`.
+assets, `active.services` consumes the `service` assets from `active.ports`, and
+`active.http` consumes the web `service` assets from `active.services`. When a
+later module re-emits an asset with richer attributes, the merge keeps the
+earlier keys and lets the later module's values win, while `module_sources`
+accumulates every contributor.
 
 ---
 
@@ -445,7 +449,16 @@ scope-checked `HEAD` through `ScopedHttpClient` to web ports, and uses
 inspector opens a handshake-only connection, tries certificate verification
 first, and retries unverified so an untrusted endpoint is still classified as
 TLS without vouching for its certificate. It never prompts for banners or sends
-application payloads. See [ACTIVE.md](ACTIVE.md).
+application payloads.
+
+`active.http` consumes the resulting web `service` assets and sends one `GET`
+per target through the same `ScopedHttpClient`, which revalidates the initial
+URL and every redirect hop. It extracts a bounded title, hashes the bounded
+response body with SHA-256, and emits a `url` asset with status, final URL,
+redirect chain, and response metadata. Only when no service assets exist does it
+fall back to direct host probing, trying the configured schemes in order. It
+does not crawl, submit forms, or send state-changing methods. See
+[ACTIVE.md](ACTIVE.md).
 
 Screenshots (Phase 5) use Playwright in a subprocess/worker with the same scope
 guard and a hard navigation timeout. Playwright is an optional extra; absence
@@ -796,8 +809,8 @@ reconforge/
 │       │   │                     # tech.py
 │       │   ├── subdomains/       # passive.py, bruteforce.py, merge.py,
 │       │   │                     # alive.py, _shared.py
-│       │   ├── active/           # ports.py and services.py (implemented);
-│       │   │                     # http_probe.py, tls.py, crawl.py, headers.py,
+│       │   ├── active/           # ports.py, services.py, http.py (implemented);
+│       │   │                     # tls.py, crawl.py, headers.py,
 │       │   │                     # tech.py, methods.py, screenshots.py (planned)
 │       │   ├── fuzz/             # discovery.py, backups.py, params.py,
 │       │   │                     # vhost.py, api_schema.py, graphql.py, js_parser.py

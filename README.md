@@ -31,8 +31,10 @@ reconnaissance tools are supported but never mandatory.
 > rate-limited, scope-checked TCP connect scanner, and `active.services`, which
 > consumes its `service` assets, maps ports to service names, sends a single
 > scope-checked `HEAD` to web ports, and records verified TLS handshake metadata.
-> HTTP probing, TLS analysis, crawling, fuzzing, OSINT, and reporting remain
-> planned; see [docs/ROADMAP.md](docs/ROADMAP.md).
+> `active.http` then probes those web services with one scope-checked `GET` and
+> records status, title, redirects, and response hashes. TLS analysis, crawling,
+> fuzzing, OSINT, and reporting remain planned; see
+> [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What works today
 
@@ -57,18 +59,19 @@ reconforge scan example.com --module subdomain.bruteforce
 reconforge scan example.com -m subdomain.bruteforce -m subdomain.alive --authorized
 reconforge scan example.com --module active.ports --authorized
 reconforge scan example.com -m active.ports -m active.services --authorized
+reconforge scan example.com -m active.ports -m active.services -m active.http --authorized
 ```
 
 The CLI exposes environment/configuration inspection, workspace lifecycle, the
 `scan` workflow, bounded subdomain discovery (including opt-in recursion),
 deterministic merge and confidence scoring, scope-checked HTTP alive checks, a
-bounded TCP connect port scanner, and conservative service identification.
-HTTP probing, TLS analysis, crawling, fuzzing, OSINT, reporting, and
+bounded TCP connect port scanner, conservative service identification, and
+bounded HTTP probing. TLS analysis, crawling, fuzzing, OSINT, reporting, and
 `workspace export` remain planned. See [docs/PASSIVE.md](docs/PASSIVE.md) for the
 passive modules, [docs/SUBDOMAINS.md](docs/SUBDOMAINS.md) for subdomain
 discovery, wildcard filtering, permutations, recursion, merge, and alive checks,
 and [docs/ACTIVE.md](docs/ACTIVE.md) for active reconnaissance, port scanning,
-and service identification.
+service identification, and HTTP probing.
 
 ---
 
@@ -93,8 +96,8 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the full security model.
 
 ## Why ReconForge
 
-- **Native first.** Passive DNS, RDAP, certificate transparency, HTTP probing,
-  TLS inspection, crawling, and discovery work without external binaries.
+- **Native first.** Passive DNS, RDAP, certificate transparency, scoped HTTP
+  probing, and TLS inspection work without external binaries.
 - **Scope is enforced, not implied.** Every active request and every redirect
   hop is validated against an immutable scope object. Discovered assets never
   expand the authorized scope automatically.
@@ -118,8 +121,8 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the full security model.
 | Passive recon | DNS records, DNSSEC, SPF/DKIM/DMARC, certificate transparency, Wayback, RDAP, reverse DNS, ASN, IP intelligence, public email discovery, technology intelligence | Phase 3 complete |
 | Subdomains | passive aggregation (crt.sh, Wayback), DNS brute force, permutations, recursive enumeration, target and per-parent wildcard detection and filtering, A/AAAA/CNAME validation, deterministic merge and confidence scoring, scope-checked HTTP alive checks | Phase 4 complete |
 | Subdomains, future | standalone permutation/validation modules and shard-level resumption | Backlog |
-| Active recon | bounded TCP connect port scanning and conservative port-map/TLS/HTTP service identification | Phase 5 in progress |
-| Active recon, future | HTTP probing, TLS analysis, crawling, screenshots, methods, headers, technology fingerprinting | Planned (Phase 5) |
+| Active recon | bounded TCP connect port scanning, conservative port-map/TLS/HTTP service identification, and single-request HTTP probing with titles and response hashes | Phase 5 in progress |
+| Active recon, future | TLS analysis, crawling, screenshots, methods, headers, technology fingerprinting | Planned (Phase 5) |
 | Fuzzing | directories, files, extensions, backups, parameters, virtual hosts, APIs, Swagger/OpenAPI, GraphQL, JavaScript endpoints, recursive discovery | Planned (Phase 6) |
 | OSINT | GitHub public data, document metadata, domain/email/company intelligence, historical assets, cloud exposure indicators | Planned (Phase 7) |
 | Vulnerability intel | Nuclei integration, CVE lookup, exposure correlation, configuration analysis | Planned (Phase 7) |

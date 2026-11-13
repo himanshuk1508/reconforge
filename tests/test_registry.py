@@ -147,6 +147,7 @@ def test_default_registry_contains_every_builtin_module() -> None:
         "active.http",
         "active.ports",
         "active.services",
+        "active.tls",
         "passive.asn",
         "passive.ct",
         "passive.dns",
@@ -174,6 +175,7 @@ def test_default_registry_contains_every_builtin_module() -> None:
             "active.http",
             "active.ports",
             "active.services",
+            "active.tls",
             "subdomain.alive",
         }
         assert module.requires_authorization is expected_authorization

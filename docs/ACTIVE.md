@@ -5,14 +5,15 @@ module in this phase requires both a confirmed scope file and the `--authorized`
 CLI flag. Active modules use the shared scope guard and never open a connection
 until the hostname, resolved addresses, and port have passed validation.
 
-Phase 5 is **in progress**. `active.ports`, `active.services`, and `active.http`
-are implemented; the rest of the phase remains planned.
+Phase 5 is **in progress**. `active.ports`, `active.services`, `active.http`, and
+`active.tls` are implemented; the rest of the phase remains planned.
 
 | Slug | Name | Target traffic | Status |
 | --- | --- | --- | --- |
 | `active.ports` | Active TCP port scanner | TCP connect attempts, no payload | Implemented |
 | `active.services` | Service identification | Port-map inference, one scoped `HEAD`, TLS handshake | Implemented |
 | `active.http` | HTTP probing | One scoped `GET` per web service | Implemented |
+| `active.tls` | TLS analysis | One handshake-only TLS connection per endpoint | Implemented |
 | `active.tls` | TLS analysis | Planned | Not implemented |
 | `active.crawl` | Web crawler | Planned | Not implemented |
 | `active.headers` | Security header analysis | Planned | Not implemented |
@@ -241,18 +242,96 @@ reconforge scan example.com --profile lab-http.yml --authorized
 
 ---
 
+## `active.tls`
+
+TLS posture analysis. The module prefers `service` assets that `active.services`
+already marked with `tls: true` and declares `active.services` as a dependency.
+When none are available (for example, `-m active.tls` alone), it performs a
+bounded connect scan over `ports` first, unless `fallback_scan` is disabled.
+
+For each endpoint it:
+
+1. Re-validates the stored address and the port through the scope guard.
+2. Performs one handshake-only TLS connection, closing it before any application
+   data is sent.
+3. Records the negotiated protocol, cipher, key size, and ALPN.
+4. Records certificate subject, issuer, serial, validity window, SANs, and the
+   SHA-256 fingerprint of the presented leaf certificate.
+5. Records SHA-256 fingerprints of the presented chain when the Python `ssl`
+   module exposes `get_unverified_chain()`; otherwise chain data is omitted.
+6. Emits one enriched `service` asset per endpoint and one `certificate` asset per
+   unique fingerprint.
+
+It does not enumerate cipher suites, grade the configuration against an external
+rubric, build a trust path, or send application data. Certificate verification is
+attempted first; an untrusted endpoint is still inspected through a second
+unverified handshake and reported with `tls_trusted: false`.
+
+| Key | Default | Bounds | Meaning |
+| --- | --- | --- | --- |
+| `ports` | `443, 465, 636, 990, 993, 995, 8443` | 1–1024 entries | Ports for the fallback scan; duplicates are removed. |
+| `max_hosts` | `50` | 1–1000 | Candidate hosts, whether consumed or scanned. |
+| `max_addresses` | `4` | 1–32 | Validated addresses tried per host during the fallback scan. |
+| `concurrency` | `5` | 1–50 | Concurrent handshakes and fallback connection attempts. |
+| `connect_timeout_s` | `2.0` | 0.1–10 | Fallback connect-scan timeout. |
+| `handshake_timeout_s` | `5.0` | 0.5–15 | TLS handshake timeout. |
+| `expiry_warning_days` | `30` | 0–365 | Window for the expiring-certificate finding. |
+| `fallback_scan` | `true` | boolean | Scan `ports` when no TLS service assets are available. |
+
+### Findings
+
+One aggregate `active.tls` finding summarises every endpoint. Additional findings
+are emitted only when the condition occurs:
+
+| Type | Severity | Condition |
+| --- | --- | --- |
+| `active.tls.untrusted` | Low | The presented chain did not verify against the trust store. |
+| `active.tls.expired` | Medium | The certificate is past `notAfter`. |
+| `active.tls.expiring` | Low | The certificate expires within `expiry_warning_days`. |
+| `active.tls.weak_protocol` | Medium | The endpoint negotiated SSLv3, TLSv1.0, or TLSv1.1. |
+
+The module records `hosts`, `candidates`, `known_tls_services`,
+`scope_filtered_ports`, `probed`, `tls`, `trusted`, `untrusted`, `expired`,
+`expiring`, `weak_protocol`, `chains`, `failed`, and `errors`. Handshake failures
+are ordinary probe outcomes, not module errors; scope failures are module errors.
+
+### Example
+
+```yaml
+version: 1
+name: lab-tls
+description: Identify web services, then analyse their TLS posture.
+modules: [active.ports, active.services, active.tls]
+options:
+  active.ports:
+    ports: [443, 8443]
+    max_hosts: 5
+  active.services:
+    max_hosts: 5
+  active.tls:
+    max_hosts: 5
+    expiry_warning_days: 60
+requires_authorization: true
+```
+
+```bash
+reconforge scan example.com --profile lab-tls.yml --authorized
+```
+
+---
+
 ## Current limitations
 
-- TLS analysis, crawling, header analysis, technology fingerprinting, method
-  checks, and screenshots are not implemented.
+- Crawling, header analysis, technology fingerprinting, method checks, and
+  screenshots are not implemented.
 - HTTP probing fetches only one document per web service. It does not parse
   forms, follow links, or download additional resources.
 - Service names come from a static port table. The module does not inspect
   banners or protocol responses for version information.
 - `active.http` records the final response hash and title, but it does not detect
   soft-404 pages or compare responses across hosts.
-- `active.services` records certificate subject, issuer, serial, validity dates,
-  and SANs, but it does not build a chain, grade the configuration, or enumerate
-  supported protocols and ciphers.
+- `active.tls` records the certificate and chain fingerprints, but it does not
+  build or validate a trust path itself, enumerate supported cipher suites, or
+  produce a letter grade.
 - None of the active modules has per-port or per-host shard checkpointing; an
   interrupted run restarts the module and relies on asset deduplication.

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import ipaddress
 import ssl
 import time
@@ -29,6 +30,7 @@ class TlsCertificate:
     not_before: str | None = None
     not_after: str | None = None
     sans: tuple[str, ...] = ()
+    fingerprint_sha256: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +46,7 @@ class TlsProbe:
     bits: int | None = None
     alpn: str | None = None
     certificate: TlsCertificate | None = None
+    chain_sha256: tuple[str, ...] = ()
     certificate_error: str | None = None
     error: str | None = None
     elapsed_ms: float = 0.0
@@ -144,7 +147,7 @@ class TlsInspector:
             if ssl_object is None:
                 raise OSError("TLS handshake completed without an SSL object")
             cipher = ssl_object.cipher()
-            certificate = _certificate(ssl_object.getpeercert()) if verify else None
+            certificate = _peer_certificate(ssl_object)
             return TlsProbe(
                 address=address,
                 port=port,
@@ -155,6 +158,7 @@ class TlsInspector:
                 bits=cipher[2] if cipher else None,
                 alpn=ssl_object.selected_alpn_protocol(),
                 certificate=certificate,
+                chain_sha256=_chain(ssl_object),
                 certificate_error=certificate_error,
                 elapsed_ms=_elapsed_ms(started),
             )
@@ -189,9 +193,10 @@ def _verify_error(exc: ssl.SSLCertVerificationError) -> str:
     return type(exc).__name__
 
 
-def _certificate(cert: Any) -> TlsCertificate | None:
+def _certificate(cert: Any, der: Any = None) -> TlsCertificate | None:
+    fingerprint = _fingerprint(der)
     if not isinstance(cert, dict) or not cert:
-        return None
+        return TlsCertificate(fingerprint_sha256=fingerprint) if fingerprint else None
     return TlsCertificate(
         subject=_common_name(cert.get("subject")),
         issuer=_common_name(cert.get("issuer")),
@@ -199,7 +204,50 @@ def _certificate(cert: Any) -> TlsCertificate | None:
         not_before=_cert_time(cert.get("notBefore")),
         not_after=_cert_time(cert.get("notAfter")),
         sans=_subject_alt_names(cert.get("subjectAltName")),
+        fingerprint_sha256=fingerprint,
     )
+
+
+def _peer_certificate(ssl_object: Any) -> TlsCertificate | None:
+    try:
+        cert = ssl_object.getpeercert()
+    except (ssl.SSLError, ValueError):
+        cert = {}
+    try:
+        der = ssl_object.getpeercert(binary_form=True)
+    except (TypeError, ssl.SSLError, ValueError):
+        der = None
+    return _certificate(cert, der)
+
+
+def _fingerprint(der: Any) -> str | None:
+    if isinstance(der, bytes) and der:
+        return hashlib.sha256(der).hexdigest()
+    return None
+
+
+def _chain(ssl_object: Any) -> tuple[str, ...]:
+    """Return SHA-256 fingerprints of the presented chain when available."""
+
+    get_chain = getattr(ssl_object, "get_unverified_chain", None)
+    if not callable(get_chain):
+        return ()
+    try:
+        chain = get_chain()
+    except (ssl.SSLError, ValueError, OSError):
+        return ()
+    if not isinstance(chain, list | tuple):
+        return ()
+    fingerprints: list[str] = []
+    for item in chain:
+        try:
+            der = item.public_bytes()
+        except (AttributeError, ValueError, TypeError):
+            continue
+        fingerprint = _fingerprint(der)
+        if fingerprint is not None and fingerprint not in fingerprints:
+            fingerprints.append(fingerprint)
+    return tuple(fingerprints)
 
 
 def _common_name(name: Any) -> str | None:

@@ -11,6 +11,7 @@ from typing import Any
 from reconforge.modules.active.http import ActiveHttpModule
 from reconforge.modules.active.ports import ActivePortsModule
 from reconforge.modules.active.services import ActiveServicesModule
+from reconforge.modules.active.tls import ActiveTlsModule
 from reconforge.modules.base import BaseModule
 from reconforge.modules.passive.asn import AsnLookupModule
 from reconforge.modules.passive.certificates import CertificateTransparencyModule
@@ -32,6 +33,7 @@ BUILTIN_MODULES: tuple[type[BaseModule[Any]], ...] = (
     ActiveHttpModule,
     ActivePortsModule,
     ActiveServicesModule,
+    ActiveTlsModule,
     AsnLookupModule,
     CertificateTransparencyModule,
     DnsRecordsModule,

@@ -423,6 +423,72 @@ def test_scan_probes_http_after_service_identification(
     ]
 
 
+def test_scan_analyzes_tls_after_service_identification(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    env = _create_workspace(tmp_path)
+    env.update(
+        {
+            "RECONFORGE_GLOBAL_RPS": "100",
+            "RECONFORGE_PER_HOST_RPS": "100",
+            "RECONFORGE_BURST": "100",
+        }
+    )
+    tcp = FakeTcpClient({443})
+    tls = FakeTlsClient()
+    monkeypatch.setattr(scan_commands, "TcpConnector", lambda: tcp)
+    monkeypatch.setattr(scan_commands, "TlsInspector", lambda: tls)
+    monkeypatch.setattr(
+        scan_commands, "build_scoped_client", lambda *args, **kwargs: FakeHttpClient()
+    )
+    monkeypatch.setattr(
+        scan_commands,
+        "DnsAddressResolver",
+        lambda **kwargs: FakeResolver({"example.com": ["93.184.216.34"]}),
+    )
+    profile = tmp_path / "active-tls.yml"
+    profile.write_text(
+        "version: 1\n"
+        "name: active-tls\n"
+        "description: Scan, identify, then analyse the TLS endpoint.\n"
+        "modules: [active.tls, active.ports, active.services]\n"
+        "options:\n"
+        "  active.ports:\n"
+        "    ports: [443]\n"
+        "    max_hosts: 1\n"
+        "  active.services:\n"
+        "    ports: [443]\n"
+        "    max_hosts: 1\n"
+        "  active.tls:\n"
+        "    max_hosts: 1\n"
+        "requires_authorization: true\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        ["--json", "scan", "example.com", "--profile", str(profile), "--authorized"],
+        env=env,
+    )
+
+    assert result.exit_code == 0, result.stdout + result.stderr
+    summary = json.loads(result.stdout)["scan"]
+    assert summary["status"] == "completed"
+    assert [module["module"] for module in summary["modules"]] == [
+        "active.ports",
+        "active.services",
+        "active.tls",
+    ]
+    assert [module["status"] for module in summary["modules"]] == ["ok", "ok", "ok"]
+    assert summary["modules"][2]["assets"] == 1
+    assert tcp.calls == [("93.184.216.34", 443)]
+    assert tls.calls == [
+        ("93.184.216.34", 443, "example.com"),
+        ("93.184.216.34", 443, "example.com"),
+    ]
+
+
 def test_scan_runs_subdomain_merge_after_discovery(
     tmp_path: Path,
     fake_dns: None,

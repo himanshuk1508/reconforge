@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import ssl
+from datetime import UTC, datetime, timedelta
 from typing import cast
 
 import pytest
@@ -17,6 +19,7 @@ from reconforge.models.enums import AssetKind, ModuleStatus
 from reconforge.modules.active.http import ActiveHttpModule, HttpProbeConfig
 from reconforge.modules.active.ports import ActivePortsModule, PortScanConfig
 from reconforge.modules.active.services import ActiveServicesModule, ServiceDetectConfig
+from reconforge.modules.active.tls import ActiveTlsModule, TlsAnalysisConfig
 from reconforge.net import ports as net_ports
 from reconforge.net import tls as tls_module
 from reconforge.net.client import HttpResult, ScopedHttpClient
@@ -547,8 +550,16 @@ def test_service_detection_config_bounds() -> None:
 
 
 class _FakeSslObject:
-    def __init__(self, certificate: dict[str, object] | None) -> None:
+    def __init__(
+        self,
+        certificate: dict[str, object] | None,
+        *,
+        der: bytes | None = b"leaf-certificate",
+        chain: tuple[bytes, ...] = (),
+    ) -> None:
         self._certificate = certificate or {}
+        self._der = der
+        self._chain = chain
 
     def version(self) -> str:
         return "TLSv1.3"
@@ -556,11 +567,24 @@ class _FakeSslObject:
     def cipher(self) -> tuple[str, str, int]:
         return ("TLS_AES_128_GCM_SHA256", "TLSv1.3", 128)
 
-    def getpeercert(self) -> dict[str, object]:
+    def getpeercert(self, binary_form: bool = False) -> object:
+        if binary_form:
+            return self._der
         return self._certificate
+
+    def get_unverified_chain(self) -> tuple[_FakeChainItem, ...]:
+        return tuple(_FakeChainItem(der) for der in self._chain)
 
     def selected_alpn_protocol(self) -> str:
         return "h2"
+
+
+class _FakeChainItem:
+    def __init__(self, der: bytes) -> None:
+        self._der = der
+
+    def public_bytes(self) -> bytes:
+        return self._der
 
 
 class _FakeTlsWriter:
@@ -591,7 +615,9 @@ _CERTIFICATE = {
 async def test_tls_inspector_reports_verified_handshake(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    writer = _FakeTlsWriter(_FakeSslObject(_CERTIFICATE))
+    leaf = b"leaf-certificate"
+    chain = (leaf, b"intermediate-certificate")
+    writer = _FakeTlsWriter(_FakeSslObject(_CERTIFICATE, der=leaf, chain=chain))
 
     async def fake_open(address: str, port: int, **kwargs: object) -> tuple[object, _FakeTlsWriter]:
         context = cast(ssl.SSLContext, kwargs["ssl"])
@@ -622,6 +648,11 @@ async def test_tls_inspector_reports_verified_handshake(
         "DNS:example.com",
         "IP Address:93.184.216.34",
     )
+    assert probe.certificate.fingerprint_sha256 == hashlib.sha256(leaf).hexdigest()
+    assert probe.chain_sha256 == (
+        hashlib.sha256(leaf).hexdigest(),
+        hashlib.sha256(b"intermediate-certificate").hexdigest(),
+    )
     assert writer.closed is True
 
 
@@ -651,7 +682,9 @@ async def test_tls_inspector_retries_untrusted_certificates(
     assert calls == 2
     assert probe.detected is True
     assert probe.trusted is False
-    assert probe.certificate is None
+    assert probe.certificate is not None
+    assert probe.certificate.subject is None
+    assert probe.certificate.fingerprint_sha256 == hashlib.sha256(b"leaf-certificate").hexdigest()
     assert probe.certificate_error == "certificate verify failed"
 
 
@@ -911,3 +944,232 @@ def test_http_probe_config_bounds() -> None:
         HttpProbeConfig(schemes=())
     with pytest.raises(ValueError, match="max_redirects"):
         HttpProbeConfig(max_redirects=11)
+
+
+def _tls_service(host: str, port: int, address: str) -> Asset:
+    return Asset.create(
+        AssetKind.SERVICE,
+        f"{host}:{port}/tcp",
+        in_scope=True,
+        attributes={
+            "source": "active.services",
+            "host": host,
+            "port": port,
+            "protocol": "tcp",
+            "address": address,
+            "tls": True,
+            "tls_trusted": True,
+        },
+    )
+
+
+def _custom_tls_probe(
+    address: str,
+    port: int,
+    *,
+    protocol: str = "TLSv1.3",
+    trusted: bool = True,
+    not_after: str | None = None,
+    fingerprint: str = "ab" * 32,
+    certificate_error: str | None = None,
+    chain: tuple[str, ...] = (),
+) -> TlsProbe:
+    return TlsProbe(
+        address=address,
+        port=port,
+        detected=True,
+        trusted=trusted,
+        protocol=protocol,
+        cipher="TLS_AES_128_GCM_SHA256",
+        bits=128,
+        alpn="h2",
+        certificate=TlsCertificate(
+            subject="example.com",
+            issuer="Test CA",
+            serial="01",
+            not_after=not_after,
+            sans=("DNS:example.com",),
+            fingerprint_sha256=fingerprint,
+        ),
+        chain_sha256=chain,
+        certificate_error=certificate_error,
+        elapsed_ms=3.0,
+    )
+
+
+async def test_tls_analysis_consumes_tls_service_assets() -> None:
+    probe = _custom_tls_probe(
+        "93.184.216.34",
+        443,
+        not_after=(datetime.now(UTC) + timedelta(days=90)).isoformat(),
+        chain=("cd" * 32,),
+    )
+    tls = FakeTls({("93.184.216.34", 443): probe})
+    limiter = RecordingLimiter()
+
+    result = await ActiveTlsModule().run(
+        _context(
+            FakeTcp(),
+            known_assets=(_tls_service("example.com", 443, "93.184.216.34"),),
+            tls=tls,
+            limiter=limiter,
+        ),
+        TlsAnalysisConfig(),
+    )
+
+    assert result.status is ModuleStatus.OK
+    assert tls.calls == [("93.184.216.34", 443, "example.com", 5.0)]
+    assert limiter.hosts == ["example.com"]
+    assets = {asset.value: asset for asset in result.assets}
+    assert set(assets) == {"example.com:443/tcp", "ab" * 32}
+    service = assets["example.com:443/tcp"]
+    assert service.kind is AssetKind.SERVICE
+    assert service.attributes["tls_protocol"] == "TLSv1.3"
+    assert service.attributes["tls_trusted"] is True
+    assert service.attributes["tls_fingerprint"] == "ab" * 32
+    assert service.attributes["tls_chain"] == ["cd" * 32]
+    assert service.attributes["tls_days_remaining"] in {89, 90}
+    certificate = assets["ab" * 32]
+    assert certificate.kind is AssetKind.CERTIFICATE
+    assert certificate.attributes["subject"] == "example.com"
+    assert certificate.attributes["hosts"] == ["example.com:443/tcp"]
+    assert result.metrics["known_tls_services"] == 1
+    assert result.metrics["tls"] == 1
+    assert result.metrics["trusted"] == 1
+    assert result.metrics["chains"] == 1
+    assert result.findings[0].type == "active.tls"
+
+
+async def test_tls_analysis_reports_untrusted_expired_and_weak_endpoints() -> None:
+    soon = (datetime.now(UTC) + timedelta(days=10)).isoformat()
+    past = (datetime.now(UTC) - timedelta(days=10)).isoformat()
+    tls = FakeTls(
+        {
+            ("93.184.216.34", 443): _custom_tls_probe(
+                "93.184.216.34", 443, protocol="TLSv1", not_after=soon
+            ),
+            ("93.184.216.34", 8443): _custom_tls_probe(
+                "93.184.216.34",
+                8443,
+                trusted=False,
+                not_after=past,
+                fingerprint="ef" * 32,
+                certificate_error="certificate verify failed",
+            ),
+        }
+    )
+
+    result = await ActiveTlsModule().run(
+        _context(
+            FakeTcp(),
+            known_assets=(
+                _tls_service("example.com", 443, "93.184.216.34"),
+                _tls_service("example.com", 8443, "93.184.216.34"),
+            ),
+            tls=tls,
+        ),
+        TlsAnalysisConfig(expiry_warning_days=30),
+    )
+
+    assert result.metrics["tls"] == 2
+    assert result.metrics["untrusted"] == 1
+    assert result.metrics["expired"] == 1
+    assert result.metrics["expiring"] == 1
+    assert result.metrics["weak_protocol"] == 1
+    assert {finding.type for finding in result.findings} == {
+        "active.tls",
+        "active.tls.expired",
+        "active.tls.expiring",
+        "active.tls.untrusted",
+        "active.tls.weak_protocol",
+    }
+
+
+async def test_tls_analysis_falls_back_to_its_own_scan() -> None:
+    tcp = FakeTcp({("93.184.216.34", 443): _open("93.184.216.34", 443)})
+    tls = FakeTls(
+        {
+            ("93.184.216.34", 443): _custom_tls_probe(
+                "93.184.216.34",
+                443,
+                not_after=(datetime.now(UTC) + timedelta(days=90)).isoformat(),
+            )
+        }
+    )
+
+    result = await ActiveTlsModule().run(
+        _context(tcp, tls=tls),
+        TlsAnalysisConfig(ports=(443,)),
+    )
+
+    assert tcp.calls == [("93.184.216.34", 443, 2.0)]
+    assert tls.calls == [("93.184.216.34", 443, "example.com", 5.0)]
+    assert result.metrics["open"] == 1
+    assert result.metrics["known_tls_services"] == 0
+    assert result.metrics["tls"] == 1
+
+
+async def test_tls_analysis_filters_ports_outside_scope() -> None:
+    tls = FakeTls(
+        {
+            ("93.184.216.34", 443): _custom_tls_probe(
+                "93.184.216.34",
+                443,
+                not_after=(datetime.now(UTC) + timedelta(days=90)).isoformat(),
+            )
+        }
+    )
+
+    result = await ActiveTlsModule().run(
+        _context(
+            FakeTcp(),
+            scope=make_scope(domains=("example.com",), ports=(443,)),
+            known_assets=(
+                _tls_service("example.com", 443, "93.184.216.34"),
+                _tls_service("example.com", 8443, "93.184.216.34"),
+            ),
+            tls=tls,
+        ),
+        TlsAnalysisConfig(),
+    )
+
+    assert result.metrics["scope_filtered_ports"] == 1
+    assert tls.calls == [("93.184.216.34", 443, "example.com", 5.0)]
+    assert {asset.value for asset in result.assets} >= {"example.com:443/tcp"}
+
+
+async def test_tls_analysis_cancels_before_handshaking() -> None:
+    token = CancellationToken()
+    token.cancel("operator stop")
+    tls = FakeTls()
+
+    with pytest.raises(ScanCancelled):
+        await ActiveTlsModule().run(
+            _context(
+                FakeTcp(),
+                known_assets=(_tls_service("example.com", 443, "93.184.216.34"),),
+                tls=tls,
+                cancel=token,
+            ),
+            TlsAnalysisConfig(),
+        )
+
+    assert tls.calls == []
+
+
+def test_tls_analysis_config_bounds() -> None:
+    assert TlsAnalysisConfig(ports=[443, 443]).ports == (443,)
+    with pytest.raises(ValueError, match="max_hosts"):
+        TlsAnalysisConfig(max_hosts=0)
+    with pytest.raises(ValueError, match="max_addresses"):
+        TlsAnalysisConfig(max_addresses=0)
+    with pytest.raises(ValueError, match="concurrency"):
+        TlsAnalysisConfig(concurrency=0)
+    with pytest.raises(ValueError, match="connect_timeout_s"):
+        TlsAnalysisConfig(connect_timeout_s=0)
+    with pytest.raises(ValueError, match="handshake_timeout_s"):
+        TlsAnalysisConfig(handshake_timeout_s=0)
+    with pytest.raises(ValueError, match="expiry_warning_days"):
+        TlsAnalysisConfig(expiry_warning_days=366)
+    with pytest.raises(ValueError, match="fallback_scan must be a boolean"):
+        TlsAnalysisConfig(fallback_scan=cast(bool, "yes"))

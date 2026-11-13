@@ -5,13 +5,13 @@ module in this phase requires both a confirmed scope file and the `--authorized`
 CLI flag. Active modules use the shared scope guard and never open a connection
 until the hostname, resolved addresses, and port have passed validation.
 
-Phase 5 is **in progress**. The first implemented module is `active.ports`; the
-rest of the phase remains planned.
+Phase 5 is **in progress**. `active.ports` and `active.services` are implemented;
+the rest of the phase remains planned.
 
 | Slug | Name | Target traffic | Status |
 | --- | --- | --- | --- |
 | `active.ports` | Active TCP port scanner | TCP connect attempts, no payload | Implemented |
-| `active.services` | Service detection | Planned | Not implemented |
+| `active.services` | Service identification | Port-map inference, one scoped `HEAD`, TLS handshake | Implemented |
 | `active.http` | HTTP probing | Planned | Not implemented |
 | `active.tls` | TLS analysis | Planned | Not implemented |
 | `active.crawl` | Web crawler | Planned | Not implemented |
@@ -102,11 +102,87 @@ select the `active` category. The default `safe` profile does not.
 
 ---
 
+## `active.services`
+
+A conservative service identification pass. It prefers the `service` assets
+emitted by `active.ports`; `active.services` declares `active.ports` as a
+dependency, so the engine splits the two into consecutive sub-phases and injects
+the port-scan results before service identification starts. When no port-scan
+assets exist (for example, `-m active.services` alone), it performs its own
+bounded connect scan over `ports` first, unless `fallback_scan` is disabled.
+
+For each open host/port pair it:
+
+1. Re-validates the stored address and the port against the scope guard.
+2. Maps the port to a service name using a fixed port table.
+3. Sends a single scope-checked `HEAD` request to known web ports.
+4. Performs a TLS handshake against known TLS ports and records protocol, cipher,
+   ALPN, and certificate metadata when the certificate verifies.
+5. Emits one `service` asset in `host:port/tcp` form with the identification
+   attributes.
+
+It does **not** prompt for banners, send application payloads, submit forms, or
+run protocol-specific probes. An unknown port is reported with
+`service: unknown` rather than guessed.
+
+| Key | Default | Bounds | Meaning |
+| --- | --- | --- | --- |
+| `ports` | common TCP ports | 1–1024 entries | Ports for the fallback scan; duplicates are removed. |
+| `max_hosts` | `50` | 1–1000 | Candidate hosts, whether consumed or scanned. |
+| `max_addresses` | `4` | 1–32 | Validated addresses tried per host during the fallback scan. |
+| `concurrency` | `10` | 1–50 | Concurrent identification and connection attempts. |
+| `connect_timeout_s` | `2.0` | 0.1–10 | Fallback connect-scan timeout. |
+| `tls_timeout_s` | `5.0` | 0.5–15 | TLS handshake timeout. |
+| `probe_http` | `true` | boolean | Send the single `HEAD` request to web ports. |
+| `probe_tls` | `true` | boolean | Perform TLS handshakes on TLS ports. |
+| `fallback_scan` | `true` | boolean | Scan `ports` when no port-scan assets are available. |
+
+Web probes use `http` for ports `80` and `8080`, and `https` for `443` and
+`8443`. TLS handshakes are limited to `443`, `465`, `636`, `990`, `993`, `995`,
+and `8443`. Certificate verification is attempted first; if it fails, a second
+unverified handshake records the endpoint as TLS with `tls_trusted: false` and
+no certificate details. Both the `HEAD` request and every TLS handshake acquire
+the shared rate limiter.
+
+### Metrics and findings
+
+The module records `hosts`, `candidates`, `known_service_assets`,
+`scope_filtered_ports`, `identified`, `unknown`, `tls`, `http`, and `errors`.
+When the fallback scan runs it also records `hosts_resolved`, `ports`, `attempts`,
+and `open`. One aggregate `active.services` finding lists a bounded sample of
+identified services. Ports that answer the TCP handshake but have no known
+service name are kept as assets with `service: unknown`.
+
+### Example
+
+```yaml
+version: 1
+name: lab-services
+description: Scan common ports and identify what answers.
+modules: [active.ports, active.services]
+options:
+  active.ports:
+    ports: [80, 443, 8080, 8443]
+    max_hosts: 5
+  active.services:
+    max_hosts: 5
+requires_authorization: true
+```
+
+```bash
+reconforge scan example.com --profile lab-services.yml --authorized
+```
+
+---
+
 ## Current limitations
 
-- Service detection, HTTP probing, TLS analysis, crawling, header analysis,
-  technology fingerprinting, method checks, and screenshots are not implemented.
-- The scanner has no per-port shard checkpoint; an interrupted run restarts the
-  module and relies on asset deduplication.
-- `active.ports` records open ports only. It does not infer service names,
-  versions, or TLS properties.
+- HTTP probing, TLS analysis, crawling, header analysis, technology
+  fingerprinting, method checks, and screenshots are not implemented.
+- Service names come from a static port table. The module does not inspect
+  banners or protocol responses for version information.
+- `active.services` records certificate subject, issuer, serial, validity dates,
+  and SANs, but it does not build a chain, grade the configuration, or enumerate
+  supported protocols and ciphers.
+- Neither module has per-port shard checkpointing; an interrupted run restarts
+  the module and relies on asset deduplication.

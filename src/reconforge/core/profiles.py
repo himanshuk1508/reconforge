@@ -243,6 +243,7 @@ class PlannedModule:
     config: Any
     requires_authorization: bool
     timeout_s: float
+    dependencies: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -415,6 +416,7 @@ def build_plan(
                 config=config,
                 requires_authorization=module.requires_authorization,
                 timeout_s=profile.limits.module_timeout_s,
+                dependencies=tuple(module.dependencies),
             )
         )
 

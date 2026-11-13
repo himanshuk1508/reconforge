@@ -18,6 +18,7 @@ from reconforge.cli.main import app
 from reconforge.net.client import HttpResult
 from reconforge.net.dns import DnsRecord
 from reconforge.net.ports import TcpProbe, TcpState
+from reconforge.net.tls import TlsCertificate, TlsProbe
 from tests.support import FakeResolver
 
 runner = CliRunner()
@@ -45,15 +46,42 @@ class FakeDnsRecordClient:
 
 
 class FakeTcpClient:
-    """Answers the configured port as open and everything else as closed."""
+    """Answers the configured ports as open and everything else as closed."""
 
-    def __init__(self) -> None:
+    def __init__(self, open_ports: set[int] | None = None) -> None:
+        self.open_ports = open_ports or {443}
         self.calls: list[tuple[str, int]] = []
 
     async def connect(self, address: str, port: int, *, timeout_s: float) -> TcpProbe:
         self.calls.append((address, port))
-        state = TcpState.OPEN if port == 443 else TcpState.CLOSED
+        state = TcpState.OPEN if port in self.open_ports else TcpState.CLOSED
         return TcpProbe(address, port, state)
+
+
+class FakeTlsClient:
+    """Reports a verified TLS handshake for every inspected port."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, int, str]] = []
+
+    async def inspect(
+        self,
+        address: str,
+        port: int,
+        *,
+        server_hostname: str,
+        timeout_s: float,
+    ) -> TlsProbe:
+        self.calls.append((address, port, server_hostname))
+        return TlsProbe(
+            address=address,
+            port=port,
+            detected=True,
+            trusted=True,
+            protocol="TLSv1.3",
+            cipher="TLS_AES_128_GCM_SHA256",
+            certificate=TlsCertificate(subject=server_hostname),
+        )
 
 
 class FakeHttpClient:
@@ -267,6 +295,66 @@ def test_scan_runs_active_port_scan(
     assert summary["modules"][0]["assets"] == 1
     assert summary["findings"] >= 1
     assert tcp.calls == [("93.184.216.34", 80), ("93.184.216.34", 443)]
+
+
+def test_scan_identifies_services_after_port_scan(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    env = _create_workspace(tmp_path)
+    env.update(
+        {
+            "RECONFORGE_GLOBAL_RPS": "100",
+            "RECONFORGE_PER_HOST_RPS": "100",
+            "RECONFORGE_BURST": "100",
+        }
+    )
+    tcp = FakeTcpClient({443})
+    tls = FakeTlsClient()
+    http = FakeHttpClient()
+    monkeypatch.setattr(scan_commands, "TcpConnector", lambda: tcp)
+    monkeypatch.setattr(scan_commands, "TlsInspector", lambda: tls)
+    monkeypatch.setattr(scan_commands, "build_scoped_client", lambda *args, **kwargs: http)
+    monkeypatch.setattr(
+        scan_commands,
+        "DnsAddressResolver",
+        lambda **kwargs: FakeResolver({"example.com": ["93.184.216.34"]}),
+    )
+    profile = tmp_path / "active-services.yml"
+    profile.write_text(
+        "version: 1\n"
+        "name: active-services\n"
+        "description: Scan two ports, then identify the open service.\n"
+        "modules: [active.ports, active.services]\n"
+        "options:\n"
+        "  active.ports:\n"
+        "    ports: [80, 443]\n"
+        "    max_hosts: 1\n"
+        "  active.services:\n"
+        "    ports: [80, 443]\n"
+        "    max_hosts: 1\n"
+        "requires_authorization: true\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        ["--json", "scan", "example.com", "--profile", str(profile), "--authorized"],
+        env=env,
+    )
+
+    assert result.exit_code == 0, result.stdout + result.stderr
+    summary = json.loads(result.stdout)["scan"]
+    assert summary["status"] == "completed"
+    assert [module["module"] for module in summary["modules"]] == [
+        "active.ports",
+        "active.services",
+    ]
+    assert [module["status"] for module in summary["modules"]] == ["ok", "ok"]
+    assert summary["modules"][1]["assets"] == 1
+    assert tcp.calls == [("93.184.216.34", 80), ("93.184.216.34", 443)]
+    assert tls.calls == [("93.184.216.34", 443, "example.com")]
+    assert http.calls == [("HEAD", "https://example.com:443/")]
 
 
 def test_scan_runs_subdomain_merge_after_discovery(

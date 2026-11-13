@@ -271,6 +271,53 @@ class KnownAssetsProbe(BaseModule[ProbeConfig]):
         )
 
 
+class SameCategorySource(BaseModule[ProbeConfig]):
+    name = "Same-category source"
+    slug = "active.alpha"
+    description = "Emits a service asset for a dependent same-category module."
+    category = ModuleCategory.ACTIVE
+    config_type = ProbeConfig
+    requires_network = True
+
+    async def run(self, ctx: ExecutionContext, config: ProbeConfig) -> ModuleResult:
+        now = utc_now()
+        return ModuleResult.ok(
+            module=self.slug,
+            category=self.category,
+            target="example.com",
+            started_at=now,
+            finished_at=now,
+            assets=(
+                Asset.create(
+                    AssetKind.SERVICE,
+                    "example.com:443/tcp",
+                    attributes={"source": self.slug},
+                ),
+            ),
+        )
+
+
+class SameCategoryDependent(BaseModule[ProbeConfig]):
+    name = "Same-category dependent"
+    slug = "active.omega"
+    description = "Records assets from a declared same-category dependency."
+    category = ModuleCategory.ACTIVE
+    config_type = ProbeConfig
+    requires_network = True
+    dependencies = ("active.alpha",)
+
+    async def run(self, ctx: ExecutionContext, config: ProbeConfig) -> ModuleResult:
+        SEEN_KNOWN.append(tuple(sorted(asset.value for asset in ctx.known_assets)))
+        now = utc_now()
+        return ModuleResult.ok(
+            module=self.slug,
+            category=self.category,
+            target="example.com",
+            started_at=now,
+            finished_at=now,
+        )
+
+
 class SkippedModule(BaseModule[ProbeConfig]):
     name = "Skipped"
     slug = "passive.skipped"
@@ -461,6 +508,29 @@ async def test_engine_injects_earlier_phase_assets(storage: Storage) -> None:
 
     assert summary.status is ScanStatus.COMPLETED
     assert SEEN_KNOWN == [("example.com", "stream.example.com")]
+
+
+async def test_engine_splits_same_category_dependencies(storage: Storage) -> None:
+    scope = make_scope()
+    workspace = await _workspace(storage, scope)
+    engine = ScanEngine(
+        storage,
+        ModuleRegistry([SameCategorySource, SameCategoryDependent]),
+    )
+
+    summary = await engine.run(
+        ScanRequest(
+            workspace_id=workspace.id,
+            workspace_slug=workspace.slug,
+            target="example.com",
+            profile=_profile(["active.alpha", "active.omega"]),
+            scope=scope,
+        ),
+        _context(),
+    )
+
+    assert summary.status is ScanStatus.COMPLETED
+    assert SEEN_KNOWN == [("example.com:443/tcp",)]
 
 
 async def test_engine_merges_asset_sources_across_modules(storage: Storage) -> None:

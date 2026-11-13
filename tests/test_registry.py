@@ -145,6 +145,7 @@ def test_default_registry_contains_every_builtin_module() -> None:
     slugs = [module.slug for module in registry.all()]
     assert slugs == [
         "active.ports",
+        "active.services",
         "passive.asn",
         "passive.ct",
         "passive.dns",
@@ -168,5 +169,9 @@ def test_default_registry_contains_every_builtin_module() -> None:
             ModuleCategory.SUBDOMAIN,
             ModuleCategory.ACTIVE,
         }
-        expected_authorization = module.slug in {"active.ports", "subdomain.alive"}
+        expected_authorization = module.slug in {
+            "active.ports",
+            "active.services",
+            "subdomain.alive",
+        }
         assert module.requires_authorization is expected_authorization

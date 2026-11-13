@@ -33,6 +33,7 @@ from reconforge.net.client import build_scoped_client
 from reconforge.net.dns import DnsAddressResolver, DnsRecordClient
 from reconforge.net.ports import TcpConnector
 from reconforge.net.ratelimit import HostRateLimiter
+from reconforge.net.tls import TlsInspector
 from reconforge.providers.cache import StorageProviderCache
 from reconforge.providers.http import build_provider_client
 from reconforge.providers.runtime import ProviderRuntime
@@ -144,6 +145,7 @@ async def _execution_context(
         dns=DnsRecordClient(timeout_s=config.http.timeout_s),
         limiter=limiter,
         tcp=TcpConnector(),
+        tls=TlsInspector(),
         providers=ProviderRuntime(
             http=provider_http,
             cache=StorageProviderCache(storage),

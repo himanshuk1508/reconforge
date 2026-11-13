@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import ssl
 from typing import cast
 
 import pytest
@@ -13,11 +14,14 @@ from reconforge.core.context import ExecutionContext
 from reconforge.core.errors import ScanCancelled
 from reconforge.models.assets import Asset
 from reconforge.models.enums import AssetKind, ModuleStatus
-from reconforge.modules.active import ports as active_ports
 from reconforge.modules.active.ports import ActivePortsModule, PortScanConfig
-from reconforge.net.client import ScopedHttpClient
+from reconforge.modules.active.services import ActiveServicesModule, ServiceDetectConfig
+from reconforge.net import ports as net_ports
+from reconforge.net import tls as tls_module
+from reconforge.net.client import HttpResult, ScopedHttpClient
 from reconforge.net.ports import TcpConnector, TcpProbe, TcpState
 from reconforge.net.ratelimit import HostRateLimiter
+from reconforge.net.tls import TlsCertificate, TlsInspector, TlsProbe
 from reconforge.scope.models import ScopeSpec
 from reconforge.scope.resolver import AddressResolver
 from tests.support import make_guard, make_scope
@@ -43,6 +47,45 @@ class RecordingLimiter:
         self.hosts.append(host)
 
 
+class FakeHttp:
+    """Returns configured response snapshots and records scoped requests."""
+
+    def __init__(self, responses: dict[str, HttpResult] | None = None) -> None:
+        self.responses = responses or {}
+        self.calls: list[tuple[str, str, int | None]] = []
+
+    async def request(
+        self,
+        method: str,
+        url: str,
+        *,
+        headers: dict[str, str] | None = None,
+        content: bytes | None = None,
+        max_redirects: int | None = None,
+    ) -> HttpResult:
+        self.calls.append((method, url, max_redirects))
+        return self.responses.get(url, HttpResult(url=url, status_code=200))
+
+
+class FakeTls:
+    """Returns configured handshake outcomes and records inspection calls."""
+
+    def __init__(self, probes: dict[tuple[str, int], TlsProbe] | None = None) -> None:
+        self.probes = probes or {}
+        self.calls: list[tuple[str, int, str, float]] = []
+
+    async def inspect(
+        self,
+        address: str,
+        port: int,
+        *,
+        server_hostname: str,
+        timeout_s: float,
+    ) -> TlsProbe:
+        self.calls.append((address, port, server_hostname, timeout_s))
+        return self.probes.get((address, port), TlsProbe(address, port))
+
+
 def _open(address: str, port: int) -> TcpProbe:
     return TcpProbe(address, port, TcpState.OPEN, elapsed_ms=2.0)
 
@@ -56,6 +99,8 @@ def _context(
     known_assets: tuple[Asset, ...] = (),
     cancel: CancellationToken | None = None,
     limiter: RecordingLimiter | None = None,
+    http: FakeHttp | None = None,
+    tls: FakeTls | None = None,
 ) -> ExecutionContext:
     guard, resolver = make_guard(
         scope or make_scope(domains=("example.com",)),
@@ -64,12 +109,13 @@ def _context(
     return ExecutionContext(
         config=AppConfig(rate_limit=RateLimitConfig(global_rps=1000, per_host_rps=1000, burst=50)),
         scope=guard,
-        http=cast(ScopedHttpClient, object()),
+        http=cast(ScopedHttpClient, http or object()),
         resolver=cast(AddressResolver, resolver),
         cancel=cancel or CancellationToken(),
         logger=logging.getLogger("test.active"),
         target=target,
         tcp=cast(TcpConnector, tcp),
+        tls=cast(TlsInspector, tls or object()),
         limiter=cast(HostRateLimiter, limiter or RecordingLimiter()),
         known_assets=known_assets,
     )
@@ -264,7 +310,7 @@ async def test_tcp_connector_classifies_an_open_port(monkeypatch: pytest.MonkeyP
     async def fake_open(address: str, port: int) -> tuple[object, _FakeWriter]:
         return object(), writer
 
-    monkeypatch.setattr(active_ports.asyncio, "open_connection", fake_open)
+    monkeypatch.setattr(net_ports.asyncio, "open_connection", fake_open)
 
     probe = await TcpConnector().connect("93.184.216.34", 443, timeout_s=1.0)
 
@@ -281,21 +327,21 @@ async def test_tcp_connector_classifies_refused_timeout_and_error(
     async def refuse(address: str, port: int) -> tuple[object, _FakeWriter]:
         raise ConnectionRefusedError
 
-    monkeypatch.setattr(active_ports.asyncio, "open_connection", refuse)
+    monkeypatch.setattr(net_ports.asyncio, "open_connection", refuse)
     refused = await TcpConnector().connect("93.184.216.34", 80, timeout_s=1.0)
     assert refused.state is TcpState.CLOSED
 
     async def timeout(address: str, port: int) -> tuple[object, _FakeWriter]:
         raise TimeoutError
 
-    monkeypatch.setattr(active_ports.asyncio, "open_connection", timeout)
+    monkeypatch.setattr(net_ports.asyncio, "open_connection", timeout)
     timed_out = await TcpConnector().connect("93.184.216.34", 80, timeout_s=1.0)
     assert timed_out.state is TcpState.TIMEOUT
 
     async def unreachable(address: str, port: int) -> tuple[object, _FakeWriter]:
         raise OSError("network unreachable")
 
-    monkeypatch.setattr(active_ports.asyncio, "open_connection", unreachable)
+    monkeypatch.setattr(net_ports.asyncio, "open_connection", unreachable)
     failed = await TcpConnector().connect("93.184.216.34", 80, timeout_s=1.0)
     assert failed.state is TcpState.ERROR
     assert failed.error == "OSError"
@@ -308,3 +354,336 @@ async def test_tcp_connector_rejects_invalid_arguments() -> None:
         await TcpConnector().connect("93.184.216.34", 0, timeout_s=1.0)
     with pytest.raises(ValueError, match="timeout"):
         await TcpConnector().connect("93.184.216.34", 80, timeout_s=0)
+
+
+def _known_service(
+    host: str,
+    port: int,
+    address: str,
+    *,
+    source: str = "active.ports",
+) -> Asset:
+    return Asset.create(
+        AssetKind.SERVICE,
+        f"{host}:{port}/tcp",
+        in_scope=True,
+        attributes={
+            "source": source,
+            "host": host,
+            "port": port,
+            "protocol": "tcp",
+            "address": address,
+        },
+    )
+
+
+def _tls_probe(address: str, port: int) -> TlsProbe:
+    return TlsProbe(
+        address=address,
+        port=port,
+        detected=True,
+        trusted=True,
+        protocol="TLSv1.3",
+        cipher="TLS_AES_128_GCM_SHA256",
+        bits=128,
+        alpn="h2",
+        certificate=TlsCertificate(
+            subject="example.com",
+            issuer="Test CA",
+            serial="01",
+            not_after="2030-01-01T00:00:00+00:00",
+            sans=("DNS:example.com",),
+        ),
+    )
+
+
+async def test_service_detection_consumes_port_scan_assets() -> None:
+    tcp = FakeTcp()
+    http = FakeHttp(
+        {
+            "https://example.com:443/": HttpResult(
+                url="https://example.com:443/",
+                status_code=200,
+                headers={"server": "nginx"},
+            )
+        }
+    )
+    tls = FakeTls({("93.184.216.34", 443): _tls_probe("93.184.216.34", 443)})
+    limiter = RecordingLimiter()
+
+    result = await ActiveServicesModule().run(
+        _context(
+            tcp,
+            known_assets=(_known_service("example.com", 443, "93.184.216.34"),),
+            http=http,
+            tls=tls,
+            limiter=limiter,
+        ),
+        ServiceDetectConfig(ports=(443,)),
+    )
+
+    assert result.status is ModuleStatus.OK
+    assert tcp.calls == []
+    assert http.calls == [("HEAD", "https://example.com:443/", 0)]
+    assert tls.calls == [("93.184.216.34", 443, "example.com", 5.0)]
+    assert limiter.hosts == ["example.com"]
+
+    assets = {asset.value: asset for asset in result.assets}
+    asset = assets["example.com:443/tcp"]
+    assert asset.kind is AssetKind.SERVICE
+    assert asset.attributes["service"] == "https"
+    assert asset.attributes["http_status"] == 200
+    assert asset.attributes["http_server"] == "nginx"
+    assert asset.attributes["tls"] is True
+    assert asset.attributes["tls_trusted"] is True
+    assert asset.attributes["tls_protocol"] == "TLSv1.3"
+    assert asset.attributes["tls_sans"] == ["DNS:example.com"]
+    assert result.metrics["known_service_assets"] == 1
+    assert result.metrics["tls"] == 1
+    assert result.metrics["http"] == 1
+    assert result.findings[0].evidence["identified"] == 1
+
+
+async def test_service_detection_falls_back_to_its_own_scan() -> None:
+    tcp = FakeTcp({("93.184.216.34", 22): _open("93.184.216.34", 22)})
+
+    result = await ActiveServicesModule().run(
+        _context(tcp),
+        ServiceDetectConfig(ports=(22, 80), probe_http=False, probe_tls=False),
+    )
+
+    assert result.status is ModuleStatus.OK
+    assert tcp.calls == [
+        ("93.184.216.34", 22, 2.0),
+        ("93.184.216.34", 80, 2.0),
+    ]
+    assets = {asset.value: asset for asset in result.assets}
+    assert set(assets) == {"example.com:22/tcp"}
+    assert assets["example.com:22/tcp"].attributes["service"] == "ssh"
+    assert result.metrics["open"] == 1
+    assert result.metrics["candidates"] == 1
+    assert result.metrics["known_service_assets"] == 0
+
+
+async def test_service_detection_filters_ports_outside_scope() -> None:
+    tcp = FakeTcp()
+    known = (
+        _known_service("example.com", 22, "93.184.216.34"),
+        _known_service("example.com", 443, "93.184.216.34"),
+    )
+
+    result = await ActiveServicesModule().run(
+        _context(
+            tcp,
+            scope=make_scope(domains=("example.com",), ports=(443,)),
+            known_assets=known,
+        ),
+        ServiceDetectConfig(ports=(22, 443), probe_http=False, probe_tls=False),
+    )
+
+    assert tcp.calls == []
+    assert result.metrics["scope_filtered_ports"] == 1
+    assert {asset.value for asset in result.assets} == {"example.com:443/tcp"}
+
+
+async def test_service_detection_reports_out_of_scope_known_addresses() -> None:
+    tcp = FakeTcp()
+    known = (_known_service("example.com", 80, "10.0.0.5"),)
+
+    result = await ActiveServicesModule().run(
+        _context(tcp, known_assets=known),
+        ServiceDetectConfig(ports=(80,), probe_http=False, probe_tls=False),
+    )
+
+    assert result.status is ModuleStatus.PARTIAL
+    assert any(error.code == "scope.denied" for error in result.errors)
+    assert result.assets == ()
+
+
+async def test_service_detection_cancels_before_identifying() -> None:
+    token = CancellationToken()
+    token.cancel("operator stop")
+    tcp = FakeTcp()
+
+    with pytest.raises(ScanCancelled):
+        await ActiveServicesModule().run(
+            _context(
+                tcp,
+                known_assets=(_known_service("example.com", 80, "93.184.216.34"),),
+                cancel=token,
+            ),
+            ServiceDetectConfig(ports=(80,), probe_http=False, probe_tls=False),
+        )
+
+    assert tcp.calls == []
+
+
+def test_service_detection_config_bounds() -> None:
+    assert ServiceDetectConfig(ports=[443, 443]).ports == (443,)
+    assert ServiceDetectConfig(ports=443).ports == (443,)
+    with pytest.raises(ValueError, match="at least one"):
+        ServiceDetectConfig(ports=())
+    with pytest.raises(ValueError, match="max_hosts"):
+        ServiceDetectConfig(max_hosts=0)
+    with pytest.raises(ValueError, match="max_addresses"):
+        ServiceDetectConfig(max_addresses=0)
+    with pytest.raises(ValueError, match="concurrency"):
+        ServiceDetectConfig(concurrency=0)
+    with pytest.raises(ValueError, match="connect_timeout_s"):
+        ServiceDetectConfig(connect_timeout_s=0)
+    with pytest.raises(ValueError, match="tls_timeout_s"):
+        ServiceDetectConfig(tls_timeout_s=0)
+    with pytest.raises(ValueError, match="probe_http must be a boolean"):
+        ServiceDetectConfig(probe_http=cast(bool, "yes"))
+
+
+class _FakeSslObject:
+    def __init__(self, certificate: dict[str, object] | None) -> None:
+        self._certificate = certificate or {}
+
+    def version(self) -> str:
+        return "TLSv1.3"
+
+    def cipher(self) -> tuple[str, str, int]:
+        return ("TLS_AES_128_GCM_SHA256", "TLSv1.3", 128)
+
+    def getpeercert(self) -> dict[str, object]:
+        return self._certificate
+
+    def selected_alpn_protocol(self) -> str:
+        return "h2"
+
+
+class _FakeTlsWriter:
+    def __init__(self, ssl_object: _FakeSslObject) -> None:
+        self.ssl_object = ssl_object
+        self.closed = False
+
+    def get_extra_info(self, name: str) -> object:
+        return self.ssl_object if name == "ssl_object" else None
+
+    def close(self) -> None:
+        self.closed = True
+
+    async def wait_closed(self) -> None:
+        return None
+
+
+_CERTIFICATE = {
+    "subject": ((("commonName", "example.com"),),),
+    "issuer": ((("commonName", "Test CA"),),),
+    "serialNumber": "01",
+    "notBefore": "Jan  1 00:00:00 2029 GMT",
+    "notAfter": "Jan  1 00:00:00 2030 GMT",
+    "subjectAltName": (("DNS", "example.com"), ("IP Address", "93.184.216.34")),
+}
+
+
+async def test_tls_inspector_reports_verified_handshake(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    writer = _FakeTlsWriter(_FakeSslObject(_CERTIFICATE))
+
+    async def fake_open(address: str, port: int, **kwargs: object) -> tuple[object, _FakeTlsWriter]:
+        context = cast(ssl.SSLContext, kwargs["ssl"])
+        assert context.verify_mode is not ssl.CERT_NONE
+        return object(), writer
+
+    monkeypatch.setattr(tls_module.asyncio, "open_connection", fake_open)
+
+    probe = await TlsInspector().inspect(
+        "93.184.216.34",
+        443,
+        server_hostname="example.com",
+        timeout_s=1.0,
+    )
+
+    assert probe.detected is True
+    assert probe.trusted is True
+    assert probe.protocol == "TLSv1.3"
+    assert probe.cipher == "TLS_AES_128_GCM_SHA256"
+    assert probe.bits == 128
+    assert probe.alpn == "h2"
+    assert probe.certificate is not None
+    assert probe.certificate.subject == "example.com"
+    assert probe.certificate.issuer == "Test CA"
+    assert probe.certificate.serial == "01"
+    assert probe.certificate.not_after == "2030-01-01T00:00:00+00:00"
+    assert probe.certificate.sans == (
+        "DNS:example.com",
+        "IP Address:93.184.216.34",
+    )
+    assert writer.closed is True
+
+
+async def test_tls_inspector_retries_untrusted_certificates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    writer = _FakeTlsWriter(_FakeSslObject(None))
+    calls = 0
+
+    async def fake_open(address: str, port: int, **kwargs: object) -> tuple[object, _FakeTlsWriter]:
+        nonlocal calls
+        calls += 1
+        context = cast(ssl.SSLContext, kwargs["ssl"])
+        if context.verify_mode is not ssl.CERT_NONE:
+            raise ssl.SSLCertVerificationError(1, "certificate verify failed")
+        return object(), writer
+
+    monkeypatch.setattr(tls_module.asyncio, "open_connection", fake_open)
+
+    probe = await TlsInspector().inspect(
+        "93.184.216.34",
+        443,
+        server_hostname="example.com",
+        timeout_s=1.0,
+    )
+
+    assert calls == 2
+    assert probe.detected is True
+    assert probe.trusted is False
+    assert probe.certificate is None
+    assert probe.certificate_error == "certificate verify failed"
+
+
+async def test_tls_inspector_classifies_timeouts_and_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def timeout(address: str, port: int, **kwargs: object) -> tuple[object, _FakeTlsWriter]:
+        raise TimeoutError
+
+    monkeypatch.setattr(tls_module.asyncio, "open_connection", timeout)
+    timed_out = await TlsInspector().inspect(
+        "93.184.216.34", 443, server_hostname="example.com", timeout_s=1.0
+    )
+    assert timed_out.detected is False
+    assert timed_out.error == "timeout"
+
+    async def unreachable(
+        address: str, port: int, **kwargs: object
+    ) -> tuple[object, _FakeTlsWriter]:
+        raise OSError("network unreachable")
+
+    monkeypatch.setattr(tls_module.asyncio, "open_connection", unreachable)
+    failed = await TlsInspector().inspect(
+        "93.184.216.34", 443, server_hostname="example.com", timeout_s=1.0
+    )
+    assert failed.detected is False
+    assert failed.error == "OSError"
+
+
+async def test_tls_inspector_rejects_invalid_arguments() -> None:
+    with pytest.raises(ValueError, match="IP literal"):
+        await TlsInspector().inspect(
+            "example.com", 443, server_hostname="example.com", timeout_s=1.0
+        )
+    with pytest.raises(ValueError, match="between 1 and 65535"):
+        await TlsInspector().inspect(
+            "93.184.216.34", 0, server_hostname="example.com", timeout_s=1.0
+        )
+    with pytest.raises(ValueError, match="server_hostname"):
+        await TlsInspector().inspect("93.184.216.34", 443, server_hostname="", timeout_s=1.0)
+    with pytest.raises(ValueError, match="timeout"):
+        await TlsInspector().inspect(
+            "93.184.216.34", 443, server_hostname="example.com", timeout_s=0
+        )

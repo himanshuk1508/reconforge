@@ -14,6 +14,7 @@ from reconforge.net.client import ScopedHttpClient
 from reconforge.net.dns import DnsQuery
 from reconforge.net.ports import TcpConnector
 from reconforge.net.ratelimit import HostRateLimiter
+from reconforge.net.tls import TlsInspector
 from reconforge.providers.runtime import ProviderRuntime
 from reconforge.scope.guard import ScopeGuard
 from reconforge.scope.resolver import AddressResolver
@@ -43,6 +44,7 @@ class ExecutionContext:
     limiter: HostRateLimiter | None = None
     sink: ResultSink | None = None
     tcp: TcpConnector = field(default_factory=TcpConnector)
+    tls: TlsInspector = field(default_factory=TlsInspector)
     known_assets: tuple[Asset, ...] = ()
     workspace: str | None = None
     scan_id: str | None = None

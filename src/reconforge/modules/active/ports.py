@@ -8,82 +8,44 @@ application data.
 
 from __future__ import annotations
 
-import asyncio
-from collections.abc import Iterable
 from dataclasses import dataclass
 
 from reconforge.core.context import ExecutionContext
-from reconforge.core.errors import ReconForgeError, ScopeViolation, ValidationError
+from reconforge.core.errors import ValidationError
 from reconforge.core.time import utc_now
 from reconforge.models.assets import Asset
 from reconforge.models.enums import AssetKind, Confidence, ModuleCategory, Severity
 from reconforge.models.findings import Finding
-from reconforge.models.results import ModuleError, ModuleResult
+from reconforge.models.results import ModuleResult
+from reconforge.modules.active._shared import (
+    DEFAULT_PORTS,
+    allowed_ports,
+    candidate_hosts,
+    normalize_ports,
+    probe_ports,
+    resolve_hosts,
+)
 from reconforge.modules.base import BaseModule
 from reconforge.modules.passive._shared import (
     build_result,
-    module_error,
     require_target,
     scope_allows_host,
 )
 from reconforge.net.ports import TcpProbe, TcpState
-from reconforge.net.ratelimit import HostRateLimiter
-from reconforge.scope.models import ip_literal
-
-_DEFAULT_PORTS = (
-    21,
-    22,
-    23,
-    25,
-    53,
-    80,
-    110,
-    143,
-    443,
-    445,
-    465,
-    587,
-    993,
-    995,
-    1433,
-    3306,
-    3389,
-    5432,
-    6379,
-    8080,
-    8443,
-    27017,
-)
-_HOST_KINDS = frozenset({AssetKind.DOMAIN, AssetKind.SUBDOMAIN, AssetKind.HOST, AssetKind.IP})
 
 
 @dataclass(frozen=True, slots=True)
 class PortScanConfig:
     """Bounded host, port, and connection settings for the connect scanner."""
 
-    ports: tuple[int, ...] = _DEFAULT_PORTS
+    ports: tuple[int, ...] = DEFAULT_PORTS
     max_hosts: int = 50
     max_addresses: int = 4
     concurrency: int = 20
     connect_timeout_s: float = 2.0
 
     def __post_init__(self) -> None:
-        raw: object = self.ports
-        if isinstance(raw, int) and not isinstance(raw, bool):
-            raw = (raw,)
-        if not isinstance(raw, tuple | list):
-            raise ValueError("ports must be a list of integers")
-        normalized: list[int] = []
-        for item in raw:
-            if isinstance(item, bool) or not isinstance(item, int) or not 1 <= item <= 65535:
-                raise ValueError("ports must contain integers between 1 and 65535")
-            if item not in normalized:
-                normalized.append(item)
-        if not normalized:
-            raise ValueError("ports must contain at least one port")
-        if len(normalized) > 1024:
-            raise ValueError("ports must contain at most 1024 entries")
-        object.__setattr__(self, "ports", tuple(normalized))
+        object.__setattr__(self, "ports", normalize_ports(self.ports))
         if not 1 <= self.max_hosts <= 1000:
             raise ValueError("max_hosts must be between 1 and 1000")
         if not 1 <= self.max_addresses <= 32:
@@ -113,9 +75,9 @@ class ActivePortsModule(BaseModule[PortScanConfig]):
     async def run(self, ctx: ExecutionContext, config: PortScanConfig) -> ModuleResult:
         started_at = utc_now()
         target = require_target(ctx)
-        hosts = _candidate_hosts(ctx, target, config.max_hosts)
-        allowed_ports, scope_filtered = _allowed_ports(ctx, config.ports)
-        if not allowed_ports:
+        hosts = candidate_hosts(ctx, target, config.max_hosts)
+        ports, scope_filtered = allowed_ports(ctx, config.ports)
+        if not ports:
             return build_result(
                 module=self.slug,
                 category=self.category,
@@ -136,48 +98,19 @@ class ActivePortsModule(BaseModule[PortScanConfig]):
             )
 
         ctx.check_cancelled()
-        limiter = ctx.limiter or HostRateLimiter(
-            ctx.config.rate_limit.global_rps,
-            ctx.config.rate_limit.per_host_rps,
-            burst=ctx.config.rate_limit.burst,
+        resolved_hosts, errors = await resolve_hosts(
+            ctx,
+            hosts,
+            module=self.slug,
+            max_addresses=config.max_addresses,
+            concurrency=config.concurrency,
         )
-        semaphore = asyncio.Semaphore(config.concurrency)
-        errors: list[ModuleError] = []
-
-        async def resolve(host: str) -> tuple[str, tuple[str, ...]]:
-            async with semaphore:
-                ctx.check_cancelled()
-                try:
-                    addresses = await ctx.scope.require_host(host)
-                except ReconForgeError as exc:
-                    errors.append(module_error(self.slug, exc))
-                    return host, ()
-                return host, tuple(str(address) for address in addresses[: config.max_addresses])
-
-        resolved = await asyncio.gather(*(resolve(host) for host in hosts))
-        resolved_hosts = {host: addresses for host, addresses in resolved if addresses}
-
-        async def probe(host: str, address: str, port: int) -> tuple[str, int, TcpProbe]:
-            async with semaphore:
-                ctx.check_cancelled()
-                await limiter.acquire(host)
-                return (
-                    host,
-                    port,
-                    await ctx.tcp.connect(
-                        address,
-                        port,
-                        timeout_s=config.connect_timeout_s,
-                    ),
-                )
-
-        calls = await asyncio.gather(
-            *(
-                probe(host, address, port)
-                for host, addresses in resolved_hosts.items()
-                for address in addresses
-                for port in allowed_ports
-            )
+        calls = await probe_ports(
+            ctx,
+            resolved_hosts,
+            ports,
+            concurrency=config.concurrency,
+            timeout_s=config.connect_timeout_s,
         )
 
         open_ports: dict[tuple[str, int], _OpenPort] = {}
@@ -212,7 +145,7 @@ class ActivePortsModule(BaseModule[PortScanConfig]):
         metrics = {
             "hosts": len(hosts),
             "hosts_resolved": len(resolved_hosts),
-            "ports": len(allowed_ports),
+            "ports": len(ports),
             "scope_filtered_ports": scope_filtered,
             "attempts": len(calls),
             "open": len(ordered_open),
@@ -232,40 +165,6 @@ class ActivePortsModule(BaseModule[PortScanConfig]):
             metrics=metrics,
             notes=tuple(notes),
         )
-
-
-def _candidate_hosts(ctx: ExecutionContext, target: str, limit: int) -> tuple[str, ...]:
-    """Return the target plus earlier in-scope host assets inside its tree."""
-
-    ip_target = ip_literal(target) is not None
-    hosts = [target]
-    seen = {target}
-    for asset in sorted(ctx.known_assets, key=lambda item: (item.kind.value, item.normalized)):
-        if len(hosts) >= limit:
-            break
-        if not asset.in_scope or asset.kind not in _HOST_KINDS:
-            continue
-        value = asset.normalized
-        if value != target and (ip_target or not value.endswith(f".{target}")):
-            continue
-        if value in seen:
-            continue
-        seen.add(value)
-        hosts.append(value)
-    return tuple(hosts)
-
-
-def _allowed_ports(ctx: ExecutionContext, ports: Iterable[int]) -> tuple[tuple[int, ...], int]:
-    allowed: list[int] = []
-    filtered = 0
-    for port in ports:
-        try:
-            ctx.scope.require_port(port)
-        except ScopeViolation:
-            filtered += 1
-            continue
-        allowed.append(port)
-    return tuple(allowed), filtered
 
 
 def _service_asset(ctx: ExecutionContext, entry: _OpenPort) -> Asset | None:

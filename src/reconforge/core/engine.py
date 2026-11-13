@@ -543,7 +543,13 @@ class ScanEngine:
 def _phase_groups(
     modules: Sequence[PlannedModule],
 ) -> Iterable[tuple[PlannedModule, ...]]:
-    """Yield contiguous category groups so later phases can read earlier assets."""
+    """Yield groups so a module can read assets from its declared dependencies.
+
+    Modules are grouped by category first. A module whose dependency appears
+    earlier in the same category starts a new group, so the dependency's assets
+    are persisted and injected before it runs. Modules without such a dependency
+    keep sharing a concurrent group.
+    """
 
     groups: dict[ModuleCategory, list[PlannedModule]] = {}
     order: list[ModuleCategory] = []
@@ -553,7 +559,17 @@ def _phase_groups(
             order.append(module.category)
         groups[module.category].append(module)
     for category in order:
-        yield tuple(groups[category])
+        group = groups[category]
+        batch: list[PlannedModule] = []
+        seen: set[str] = set()
+        for module in group:
+            if batch and set(module.dependencies) & seen:
+                yield tuple(batch)
+                batch = []
+            batch.append(module)
+            seen.add(module.slug)
+        if batch:
+            yield tuple(batch)
 
 
 def _merge_known_asset(existing: Asset | None, incoming: Asset) -> Asset:

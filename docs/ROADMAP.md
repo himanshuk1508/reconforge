@@ -218,7 +218,8 @@ Deliverables:
   — `active.http`.
 - [x] TLS analysis: certificate chain, SANs, expiry, protocol/cipher summary
   — `active.tls`.
-- [ ] Web crawler: bounded depth/pages, robots/sitemap awareness, same-scope only.
+- [x] Web crawler: bounded depth/pages, robots/sitemap awareness, same-scope only
+  — `active.crawl`.
 - [x] HTTP method checks limited to scope-allowed methods; `OPTIONS` where safe —
   `active.methods`.
 - [x] Security header analysis — `active.headers`.
@@ -250,8 +251,9 @@ baseline headers, weak values, and version disclosure. `active.tech` depends on
 client, and fingerprints servers, frameworks, CMS platforms, and libraries from
 headers, HTML markers, generator tags, and path extensions. `active.methods`
 probes only methods the scope file allows, parses `Allow` headers, and reports
-advertised state-changing methods without sending them. Crawling,
-well-known-path probes, and screenshots remain unimplemented. Verified on WSL
+advertised state-changing methods without sending them. `active.crawl` walks
+same-scope links breadth-first within depth, page, robots, and sitemap limits.
+Well-known-path probes and screenshots remain unimplemented. Verified on WSL
 Ubuntu with Python 3.12.16. See [ACTIVE.md](ACTIVE.md).
 
 ---

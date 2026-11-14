@@ -235,12 +235,14 @@ A change is done only when all of the following are true:
   headers. `active.methods` also depends on `active.http`, probes only methods the
   scope file allows (`OPTIONS` by default; `GET`/`HEAD` configurable), parses
   `Allow` headers, and reports advertised state-changing methods without sending
-  them. Port scope checks live in `ScopeMatcher.check_port()` and
-  `ScopeGuard.require_port()`; TCP probing lives in `net.ports.TcpConnector` and
-  TLS handshake inspection in `net.tls.TlsInspector`. Unit and CLI integration
-  coverage keep the suite offline through fake resolvers and connectors. Verified
-  on WSL Ubuntu with Python 3.12.16. Crawling and screenshots are **not
-  implemented**.
+  them. `active.crawl` depends on `active.http`, walks same-scope links
+  breadth-first within depth and page limits, honours `robots.txt` by default,
+  seeds from sitemaps, and never submits forms. Port scope checks live in
+  `ScopeMatcher.check_port()` and `ScopeGuard.require_port()`; TCP probing lives
+  in `net.ports.TcpConnector` and TLS handshake inspection in
+  `net.tls.TlsInspector`. Unit and CLI integration coverage keep the suite
+  offline through fake resolvers and connectors. Verified on WSL Ubuntu with
+  Python 3.12.16. Screenshots are **not implemented**.
 - No fuzzing, OSINT, reporting, or broader active reconnaissance modules exist
   yet. Do not claim otherwise.
 

@@ -6,8 +6,8 @@ CLI flag. Active modules use the shared scope guard and never open a connection
 until the hostname, resolved addresses, and port have passed validation.
 
 Phase 5 is **in progress**. `active.ports`, `active.services`, `active.http`,
-`active.tls`, `active.headers`, `active.tech`, and `active.methods` are
-implemented; the rest of the phase remains planned.
+`active.tls`, `active.headers`, `active.tech`, `active.methods`, and
+`active.crawl` are implemented; the rest of the phase remains planned.
 
 | Slug | Name | Target traffic | Status |
 | --- | --- | --- | --- |
@@ -16,7 +16,7 @@ implemented; the rest of the phase remains planned.
 | `active.http` | HTTP probing | One scoped `GET` per web service | Implemented |
 | `active.tls` | TLS analysis | One handshake-only TLS connection per endpoint | Implemented |
 | `active.headers` | Security header analysis | None; analyses headers stored by `active.http` | Implemented |
-| `active.crawl` | Web crawler | Planned | Not implemented |
+| `active.crawl` | Web crawler | Bounded same-scope `GET` requests plus robots/sitemap reads | Implemented |
 | `active.tech` | Technology fingerprinting | One scope-checked `GET` per collected URL, or none with `fetch_html: false` | Implemented |
 | `active.methods` | HTTP method checks | One scope-allowed `OPTIONS` request per collected URL | Implemented |
 | `active.screenshots` | Optional Playwright screenshots | Planned | Not implemented |
@@ -569,9 +569,93 @@ reconforge scan example.com --profile lab-methods.yml --authorized
 
 ---
 
+## `active.crawl`
+
+A bounded, same-scope web crawler. The module declares `active.http` as a
+dependency and seeds from the in-scope `url` assets it emitted. When no URL
+assets exist it falls back to fetching the target and earlier in-scope hosts
+directly. Crawling requires `GET` in the scope file's `allow.methods`; otherwise
+the module skips with a note rather than sending a disallowed request.
+
+Traversal is breadth-first. Each fetched HTML response is parsed for `href`
+links, which are resolved against the final URL, normalized, filtered to
+`http`/`https`, and checked against the scope matcher before they are queued.
+Out-of-scope links are counted and never requested. Common static and binary
+extensions (stylesheets, scripts, images, archives, documents, fonts, and XML)
+are skipped so the page budget goes to documents. The crawl stops at
+`max_depth` and `max_pages`; a non-empty queue at the end marks the run as
+truncated.
+
+`robots.txt` is fetched once per origin and cached. The module selects the group
+whose `User-agent` matches the configured user agent (or `*`), applies
+longest-match `Allow`/`Disallow` rules, and never requests a disallowed URL. A
+missing or unreachable `robots.txt` is treated as allow-all, with a note.
+Sitemaps are used when `use_sitemaps` is enabled: URLs declared by
+`Sitemap:` directives are fetched, and `/sitemap.xml` is tried when no directive
+exists. Only same-scope `<loc>` entries become depth-zero seeds, and at most
+`max_sitemaps` sitemap documents are read.
+
+Each fetched page is re-emitted as a `url` asset with `status_code`,
+`content_type`, `depth`, `discovered_from`, and the number of links extracted.
+
+| Key | Default | Bounds | Meaning |
+| --- | --- | --- | --- |
+| `max_pages` | `50` | 1–500 | Pages fetched per run. |
+| `max_depth` | `2` | 0–5 | Link depth below the seeds. |
+| `concurrency` | `5` | 1–32 | Concurrent page fetches. |
+| `max_links_per_page` | `200` | 1–500 | Links extracted from one response. |
+| `max_redirects` | `2` | 0–10 | Scope-checked redirect hops per request. |
+| `respect_robots` | `true` | boolean | Honour `robots.txt` rules. |
+| `use_sitemaps` | `true` | boolean | Seed from sitemaps. |
+| `max_sitemaps` | `3` | 0–10 | Sitemap documents read per run. |
+
+### Findings
+
+| Type | Severity | Condition |
+| --- | --- | --- |
+| `active.crawl` | Informational | At least one page was fetched. |
+
+The aggregate finding lists each page's URL, status, depth, and link count, plus
+the number of discovered, robots-blocked, and out-of-scope links and the number
+of sitemaps read. Metrics are `seeds`, `pages`, `discovered`, `robots_blocked`,
+`out_of_scope`, `sitemaps`, `origins`, `failed`, `errors`, and `truncated`.
+Scope-blocked requests become `scope.denied` errors and degrade the result to
+`partial`; ordinary network failures are counted without failing the run.
+
+### Example
+
+```yaml
+version: 1
+name: lab-crawl
+description: Probe the front page, then crawl a bounded slice of the site.
+modules: [active.ports, active.services, active.http, active.crawl]
+options:
+  active.ports:
+    ports: [443]
+    max_hosts: 5
+  active.services:
+    max_hosts: 5
+  active.http:
+    max_hosts: 5
+  active.crawl:
+    max_pages: 25
+    max_depth: 2
+    respect_robots: true
+requires_authorization: true
+```
+
+```bash
+reconforge scan example.com --profile lab-crawl.yml --authorized
+```
+
+---
+
 ## Current limitations
 
-- Crawling and screenshots are not implemented.
+- Screenshots are not implemented.
+- `active.crawl` does not execute JavaScript, parse sitemap indexes recursively,
+  honour `<meta name="robots">` directives, or normalize query parameters. It
+  follows `href` links only and sends no forms or state-changing requests.
 - HTTP probing fetches only one document per web service. It does not parse
   forms, follow links, or download additional resources.
 - Service names come from a static port table. The module does not inspect

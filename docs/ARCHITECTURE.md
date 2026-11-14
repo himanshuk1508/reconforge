@@ -181,7 +181,7 @@ both returned and streamed assets and injects it through
 `ExecutionContext.known_assets`. Modules in the same phase do not see each
 other's assets by default; a module that declares a same-category dependency
 starts a new sub-phase, so the dependency's assets are persisted and injected
-before it runs. Nine modules consume this contract: `subdomain.merge`
+before it runs. Ten modules consume this contract: `subdomain.merge`
 deduplicates and scores the earlier-phase host assets, `subdomain.alive` probes
 only in-scope `domain`, `subdomain`, and `host` assets that sit at or below the
 scan target, `active.ports` scans the target plus those same in-scope host
@@ -191,9 +191,10 @@ assets, `active.services` consumes the `service` assets from `active.ports`,
 `active.headers` consumes the URL assets from `active.http`, and `active.tech`
 re-fetches those same URL assets for fingerprinting. `active.methods` also
 consumes URL assets from `active.http` but sends only methods the scope file
-allows. When a later module re-emits an asset with richer attributes, the merge
-keeps the earlier keys and lets the later module's values win, while
-`module_sources` accumulates every contributor.
+allows, and `active.crawl` walks links starting from those URL assets. When a
+later module re-emits an asset with richer attributes, the merge keeps the
+earlier keys and lets the later module's values win, while `module_sources`
+accumulates every contributor.
 
 ---
 
@@ -493,6 +494,13 @@ configured method, but only for methods present in the scope file's
 `allow.methods`. It defaults to `OPTIONS`, refuses to send state-changing methods,
 does not follow redirects by default, parses `Allow` headers, and re-emits each
 URL with the observed statuses and advertised methods. See [ACTIVE.md](ACTIVE.md).
+
+`active.crawl` also starts from the `active.http` URL assets. It walks same-scope
+links breadth-first under depth, page, and per-page link limits, uses the scope
+matcher to discard out-of-scope links before queuing them, honours `robots.txt`
+per origin, and seeds from declared or default sitemaps. It parses HTML `href`
+links only, never executes JavaScript, and never submits forms. See
+[ACTIVE.md](ACTIVE.md).
 
 Screenshots (Phase 5) use Playwright in a subprocess/worker with the same scope
 guard and a hard navigation timeout. Playwright is an optional extra; absence
@@ -844,9 +852,8 @@ reconforge/
 │       │   ├── subdomains/       # passive.py, bruteforce.py, merge.py,
 │       │   │                     # alive.py, _shared.py
 │       │   ├── active/           # ports.py, services.py, http.py, tls.py,
-│       │   │                     # headers.py, tech.py, methods.py
-│       │   │                     # (implemented); crawl.py,
-│       │   │                     # screenshots.py (planned)
+│       │   │                     # headers.py, tech.py, methods.py, crawl.py
+│       │   │                     # (implemented); screenshots.py (planned)
 │       │   ├── fuzz/             # discovery.py, backups.py, params.py,
 │       │   │                     # vhost.py, api_schema.py, graphql.py, js_parser.py
 │       │   ├── osint/            # github.py, documents.py, domain_intel.py,

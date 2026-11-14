@@ -20,6 +20,7 @@ from reconforge.modules.active.headers import ActiveHeadersModule, HeaderAnalysi
 from reconforge.modules.active.http import ActiveHttpModule, HttpProbeConfig
 from reconforge.modules.active.ports import ActivePortsModule, PortScanConfig
 from reconforge.modules.active.services import ActiveServicesModule, ServiceDetectConfig
+from reconforge.modules.active.tech import ActiveTechModule, TechFingerprintConfig
 from reconforge.modules.active.tls import ActiveTlsModule, TlsAnalysisConfig
 from reconforge.net import ports as net_ports
 from reconforge.net import tls as tls_module
@@ -1409,3 +1410,209 @@ def test_header_analysis_config_bounds() -> None:
         HeaderAnalysisConfig(check_hsts=cast(bool, 1))
     with pytest.raises(ValueError, match="flag_inline_csp must be a boolean"):
         HeaderAnalysisConfig(flag_inline_csp=cast(bool, "no"))
+
+
+async def test_tech_fingerprints_headers_html_and_generator() -> None:
+    content = (
+        b"<html><head>"
+        b'<meta name="generator" content="WordPress 6.4.2">'
+        b'<link rel="stylesheet" href="/wp-content/themes/x/style.css">'
+        b'<script src="/_next/static/chunks/app.js"></script>'
+        b'<script src="/jquery.min.js"></script>'
+        b"</head></html>"
+    )
+    http = FakeHttp(
+        {
+            "https://example.com/": HttpResult(
+                url="https://example.com/",
+                status_code=200,
+                headers={
+                    "server": "nginx/1.24.0",
+                    "x-powered-by": "PHP/8.2",
+                    "content-type": "text/html; charset=utf-8",
+                },
+                content=content,
+            )
+        }
+    )
+
+    result = await ActiveTechModule().run(
+        _context(
+            FakeTcp(),
+            known_assets=(_http_url("https://example.com/"),),
+            http=http,
+        ),
+        TechFingerprintConfig(),
+    )
+
+    assert result.status is ModuleStatus.OK
+    assert http.calls == [("GET", "https://example.com/", 3)]
+    assets = {asset.normalized: asset for asset in result.assets}
+    assert set(assets) == {"nginx", "php", "wordpress", "next.js", "jquery"}
+    wordpress = assets["wordpress"]
+    assert wordpress.kind is AssetKind.TECHNOLOGY
+    assert wordpress.attributes["category"] == "cms"
+    assert wordpress.attributes["sources"] == ["html", "meta"]
+    assert wordpress.attributes["versions"] == ["6.4.2"]
+    assert wordpress.attributes["hosts"] == ["example.com"]
+    assert assets["nginx"].attributes["versions"] == ["1.24.0"]
+    assert assets["php"].attributes["category"] == "language"
+    assert result.metrics["urls"] == 1
+    assert result.metrics["fetched"] == 1
+    assert result.metrics["technologies"] == 5
+    assert result.findings[0].type == "active.tech"
+    assert result.findings[0].evidence["responses"] == 1
+
+
+async def test_tech_uses_stored_headers_without_fetching() -> None:
+    http = FakeHttp()
+    known = (
+        _http_url(
+            "https://example.com/",
+            headers={"server": "nginx/1.24.0", "x-powered-by": "Express"},
+        ),
+    )
+
+    result = await ActiveTechModule().run(
+        _context(FakeTcp(), known_assets=known, http=http),
+        TechFingerprintConfig(fetch_html=False),
+    )
+
+    assert http.calls == []
+    assets = {asset.normalized: asset for asset in result.assets}
+    assert set(assets) == {"nginx", "express"}
+    assert assets["express"].attributes["sources"] == ["header"]
+    assert result.metrics["fetched"] == 1
+
+
+async def test_tech_ignores_html_markers_for_non_html_responses() -> None:
+    http = FakeHttp(
+        {
+            "https://example.com/data": HttpResult(
+                url="https://example.com/data",
+                status_code=200,
+                headers={
+                    "server": "nginx",
+                    "content-type": "application/json",
+                },
+                content=b'<meta name="generator" content="WordPress 6.4">',
+            )
+        }
+    )
+
+    result = await ActiveTechModule().run(
+        _context(
+            FakeTcp(),
+            known_assets=(_http_url("https://example.com/data", content_type=None),),
+            http=http,
+        ),
+        TechFingerprintConfig(),
+    )
+
+    assert {asset.normalized for asset in result.assets} == {"nginx"}
+
+
+async def test_tech_reports_scope_violations_as_errors() -> None:
+    http = FakeHttp(
+        failures={
+            "https://example.com/": ScopeViolation(
+                "redirect escaped scope",
+                target="http://elsewhere.invalid/",
+            )
+        }
+    )
+
+    result = await ActiveTechModule().run(
+        _context(
+            FakeTcp(),
+            known_assets=(_http_url("https://example.com/"),),
+            http=http,
+        ),
+        TechFingerprintConfig(),
+    )
+
+    assert result.status is ModuleStatus.PARTIAL
+    assert [error.code for error in result.errors] == ["scope.denied"]
+    assert result.metrics["errors"] == 1
+    assert result.metrics["failed"] == 0
+    assert result.assets == ()
+
+
+async def test_tech_counts_network_failures_without_failing_the_module() -> None:
+    http = FakeHttp(failures={"https://example.com/": NetworkError("connection refused")})
+
+    result = await ActiveTechModule().run(
+        _context(
+            FakeTcp(),
+            known_assets=(_http_url("https://example.com/"),),
+            http=http,
+        ),
+        TechFingerprintConfig(),
+    )
+
+    assert result.status is ModuleStatus.OK
+    assert result.metrics["failed"] == 1
+    assert result.metrics["fetched"] == 0
+    assert result.assets == ()
+    assert any("failed before a response" in note for note in result.notes)
+
+
+async def test_tech_falls_back_to_direct_host_probing() -> None:
+    content = b"<html><body><div data-reactroot></div></body></html>"
+    http = FakeHttp(
+        {
+            "https://example.com/": HttpResult(
+                url="https://example.com/",
+                status_code=200,
+                headers={"content-type": "text/html"},
+                content=content,
+            ),
+            "http://example.com/": HttpResult(
+                url="http://example.com/",
+                status_code=200,
+                headers={"content-type": "text/html"},
+            ),
+        }
+    )
+
+    result = await ActiveTechModule().run(
+        _context(FakeTcp(), http=http),
+        TechFingerprintConfig(max_urls=2),
+    )
+
+    assert http.calls == [
+        ("GET", "https://example.com/", 3),
+        ("GET", "http://example.com/", 3),
+    ]
+    assert {asset.normalized for asset in result.assets} == {"react"}
+    assert "probing hosts directly" in result.notes[0]
+
+
+async def test_tech_skips_without_fetch_or_stored_headers() -> None:
+    http = FakeHttp()
+
+    result = await ActiveTechModule().run(
+        _context(
+            FakeTcp(),
+            known_assets=(_http_url("https://example.com/"),),
+            http=http,
+        ),
+        TechFingerprintConfig(fetch_html=False),
+    )
+
+    assert result.status is ModuleStatus.SKIPPED
+    assert http.calls == []
+    assert "fetch_html is disabled" in result.notes[0]
+
+
+def test_tech_fingerprint_config_bounds() -> None:
+    with pytest.raises(ValueError, match="max_urls"):
+        TechFingerprintConfig(max_urls=0)
+    with pytest.raises(ValueError, match="concurrency"):
+        TechFingerprintConfig(concurrency=51)
+    with pytest.raises(ValueError, match="max_redirects"):
+        TechFingerprintConfig(max_redirects=11)
+    with pytest.raises(ValueError, match="fetch_html must be a boolean"):
+        TechFingerprintConfig(fetch_html=cast(bool, "yes"))
+    with pytest.raises(ValueError, match="max_technologies"):
+        TechFingerprintConfig(max_technologies=0)

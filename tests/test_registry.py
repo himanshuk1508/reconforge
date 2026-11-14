@@ -148,6 +148,7 @@ def test_default_registry_contains_every_builtin_module() -> None:
         "active.http",
         "active.ports",
         "active.services",
+        "active.tech",
         "active.tls",
         "passive.asn",
         "passive.ct",
@@ -177,6 +178,7 @@ def test_default_registry_contains_every_builtin_module() -> None:
             "active.http",
             "active.ports",
             "active.services",
+            "active.tech",
             "active.tls",
             "subdomain.alive",
         }

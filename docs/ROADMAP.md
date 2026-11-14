@@ -220,7 +220,7 @@ Deliverables:
   — `active.tls`.
 - [ ] Web crawler: bounded depth/pages, robots/sitemap awareness, same-scope only.
 - [ ] HTTP method checks limited to scope-allowed methods; `OPTIONS` where safe.
-- [ ] Security header analysis.
+- [x] Security header analysis — `active.headers`.
 - [ ] Technology fingerprinting (headers, HTML, well-known paths).
 - [ ] Screenshot collection via optional Playwright, scope-guarded, hard timeouts.
 - [ ] Authorization confirmation mandatory for every command in this phase.
@@ -240,7 +240,9 @@ declares `active.services` as a dependency, consumes the web services it
 identified, sends one scope-checked `GET` per web target, and records status,
 title, redirect chain, and response hashes. `active.tls` re-inspects identified
 TLS endpoints and records protocol, cipher, certificate, chain fingerprints,
-expiry state, and issue findings. Crawling, header and technology
+expiry state, and issue findings. `active.headers` analyses the curated headers
+that `active.http` stored without contacting the target, reporting missing
+baseline headers, weak values, and version disclosure. Crawling, technology
 fingerprinting, method checks, and screenshots remain unimplemented. Verified on
 WSL Ubuntu with Python 3.12.16. See [ACTIVE.md](ACTIVE.md).
 

@@ -146,6 +146,7 @@ def test_default_registry_contains_every_builtin_module() -> None:
     assert slugs == [
         "active.headers",
         "active.http",
+        "active.methods",
         "active.ports",
         "active.services",
         "active.tech",
@@ -176,6 +177,7 @@ def test_default_registry_contains_every_builtin_module() -> None:
         expected_authorization = module.slug in {
             "active.headers",
             "active.http",
+            "active.methods",
             "active.ports",
             "active.services",
             "active.tech",

@@ -131,6 +131,7 @@ def _scope_file(
     *,
     domain: str = "example.com",
     confirmed: bool = True,
+    methods: str = "GET, HEAD",
 ) -> Path:
     path = tmp_path / "scope.yml"
     path.write_text(
@@ -140,7 +141,7 @@ def _scope_file(
         f"  confirmed: {'true' if confirmed else 'false'}\n"
         "allow:\n"
         f"  domains: [{domain}]\n"
-        "  methods: [GET, HEAD]\n",
+        f"  methods: [{methods}]\n",
         encoding="utf-8",
     )
     return path
@@ -151,6 +152,7 @@ def _create_workspace(
     *,
     domain: str = "example.com",
     confirmed: bool = True,
+    methods: str = "GET, HEAD",
 ) -> dict[str, str]:
     env = _env(tmp_path)
     created = runner.invoke(
@@ -160,7 +162,7 @@ def _create_workspace(
             "create",
             "Acme",
             "--scope",
-            str(_scope_file(tmp_path, domain=domain, confirmed=confirmed)),
+            str(_scope_file(tmp_path, domain=domain, confirmed=confirmed, methods=methods)),
         ],
         env=env,
     )
@@ -579,6 +581,80 @@ def test_scan_fingerprints_technology_after_http_probe(
         ("HEAD", "https://example.com:443/"),
         ("GET", "https://example.com:443/"),
         ("GET", "https://example.com/"),
+    ]
+
+
+def test_scan_checks_methods_after_http_probe(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    env = _create_workspace(tmp_path, methods="GET, HEAD, OPTIONS")
+    env.update(
+        {
+            "RECONFORGE_GLOBAL_RPS": "100",
+            "RECONFORGE_PER_HOST_RPS": "100",
+            "RECONFORGE_BURST": "100",
+        }
+    )
+    tcp = FakeTcpClient({443})
+    tls = FakeTlsClient()
+    http = FakeHttpClient(
+        headers={
+            "server": "nginx/1.24.0",
+            "content-type": "text/html",
+            "allow": "GET, HEAD, OPTIONS",
+        },
+    )
+    monkeypatch.setattr(scan_commands, "TcpConnector", lambda: tcp)
+    monkeypatch.setattr(scan_commands, "TlsInspector", lambda: tls)
+    monkeypatch.setattr(scan_commands, "build_scoped_client", lambda *args, **kwargs: http)
+    monkeypatch.setattr(
+        scan_commands,
+        "DnsAddressResolver",
+        lambda **kwargs: FakeResolver({"example.com": ["93.184.216.34"]}),
+    )
+    profile = tmp_path / "active-methods.yml"
+    profile.write_text(
+        "version: 1\n"
+        "name: active-methods\n"
+        "description: Probe the web service, then check its allowed methods.\n"
+        "modules: [active.methods, active.http, active.ports, active.services]\n"
+        "options:\n"
+        "  active.ports:\n"
+        "    ports: [443]\n"
+        "    max_hosts: 1\n"
+        "  active.services:\n"
+        "    ports: [443]\n"
+        "    max_hosts: 1\n"
+        "  active.http:\n"
+        "    max_hosts: 1\n"
+        "  active.methods:\n"
+        "    max_urls: 5\n"
+        "requires_authorization: true\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        ["--json", "scan", "example.com", "--profile", str(profile), "--authorized"],
+        env=env,
+    )
+
+    assert result.exit_code == 0, result.stdout + result.stderr
+    summary = json.loads(result.stdout)["scan"]
+    assert summary["status"] == "completed"
+    assert [module["module"] for module in summary["modules"]] == [
+        "active.ports",
+        "active.services",
+        "active.http",
+        "active.methods",
+    ]
+    assert [module["status"] for module in summary["modules"]] == ["ok", "ok", "ok", "ok"]
+    assert summary["modules"][3]["assets"] == 1
+    assert http.calls == [
+        ("HEAD", "https://example.com:443/"),
+        ("GET", "https://example.com:443/"),
+        ("OPTIONS", "https://example.com/"),
     ]
 
 

@@ -10,6 +10,7 @@ from typing import Any
 
 from reconforge.modules.active.headers import ActiveHeadersModule
 from reconforge.modules.active.http import ActiveHttpModule
+from reconforge.modules.active.methods import ActiveMethodsModule
 from reconforge.modules.active.ports import ActivePortsModule
 from reconforge.modules.active.services import ActiveServicesModule
 from reconforge.modules.active.tech import ActiveTechModule
@@ -34,6 +35,7 @@ from reconforge.modules.subdomains.passive import PassiveSubdomainsModule
 BUILTIN_MODULES: tuple[type[BaseModule[Any]], ...] = (
     ActiveHeadersModule,
     ActiveHttpModule,
+    ActiveMethodsModule,
     ActivePortsModule,
     ActiveServicesModule,
     ActiveTechModule,

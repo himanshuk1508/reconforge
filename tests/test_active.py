@@ -15,9 +15,10 @@ from reconforge.core.cancellation import CancellationToken
 from reconforge.core.context import ExecutionContext
 from reconforge.core.errors import NetworkError, ScanCancelled, ScopeViolation
 from reconforge.models.assets import Asset
-from reconforge.models.enums import AssetKind, ModuleStatus
+from reconforge.models.enums import AssetKind, DenialReason, ModuleStatus
 from reconforge.modules.active.headers import ActiveHeadersModule, HeaderAnalysisConfig
 from reconforge.modules.active.http import ActiveHttpModule, HttpProbeConfig
+from reconforge.modules.active.methods import ActiveMethodsModule, MethodCheckConfig
 from reconforge.modules.active.ports import ActivePortsModule, PortScanConfig
 from reconforge.modules.active.services import ActiveServicesModule, ServiceDetectConfig
 from reconforge.modules.active.tech import ActiveTechModule, TechFingerprintConfig
@@ -1616,3 +1617,186 @@ def test_tech_fingerprint_config_bounds() -> None:
         TechFingerprintConfig(fetch_html=cast(bool, "yes"))
     with pytest.raises(ValueError, match="max_technologies"):
         TechFingerprintConfig(max_technologies=0)
+
+
+async def test_method_checks_probe_options_and_report_advertised() -> None:
+    scope = make_scope(domains=("example.com",), methods=("GET", "HEAD", "OPTIONS"))
+    http = FakeHttp(
+        {
+            "https://example.com/": HttpResult(
+                url="https://example.com/",
+                status_code=204,
+                headers={"allow": "GET, HEAD, OPTIONS, PUT, TRACE"},
+            )
+        }
+    )
+
+    result = await ActiveMethodsModule().run(
+        _context(
+            FakeTcp(),
+            scope=scope,
+            known_assets=(_http_url("https://example.com/"),),
+            http=http,
+        ),
+        MethodCheckConfig(),
+    )
+
+    assert result.status is ModuleStatus.OK
+    assert http.calls == [("OPTIONS", "https://example.com/", 0)]
+    asset = result.assets[0]
+    assert asset.kind is AssetKind.URL
+    assert asset.normalized == "https://example.com/"
+    assert asset.attributes["method_status"] == {"OPTIONS": 204}
+    assert asset.attributes["advertised_methods"] == ["GET", "HEAD", "OPTIONS", "PUT", "TRACE"]
+    assert [finding.type for finding in result.findings] == [
+        "active.methods",
+        "active.methods.risky",
+    ]
+    assert result.findings[1].evidence["urls"] == {"https://example.com/": ["PUT", "TRACE"]}
+    assert result.metrics["probes"] == 1
+    assert result.metrics["advertised"] == 1
+    assert result.metrics["risky"] == 1
+
+
+async def test_method_checks_only_send_scope_allowed_methods() -> None:
+    scope = make_scope(domains=("example.com",), methods=("HEAD",))
+    http = FakeHttp()
+
+    result = await ActiveMethodsModule().run(
+        _context(
+            FakeTcp(),
+            scope=scope,
+            known_assets=(_http_url("https://example.com/"),),
+            http=http,
+        ),
+        MethodCheckConfig(methods=("OPTIONS", "HEAD")),
+    )
+
+    assert result.status is ModuleStatus.OK
+    assert http.calls == [("HEAD", "https://example.com/", 0)]
+    assert result.metrics["methods"] == 1
+    assert any("filtered by scope" in note for note in result.notes)
+
+
+async def test_method_checks_skip_when_scope_allows_no_configured_method() -> None:
+    http = FakeHttp()
+
+    result = await ActiveMethodsModule().run(
+        _context(
+            FakeTcp(),
+            known_assets=(_http_url("https://example.com/"),),
+            http=http,
+        ),
+        MethodCheckConfig(),
+    )
+
+    assert result.status is ModuleStatus.SKIPPED
+    assert http.calls == []
+    assert "allowed methods: GET, HEAD" in result.notes[0]
+
+
+async def test_method_checks_treat_redirect_limit_as_an_outcome() -> None:
+    scope = make_scope(domains=("example.com",), methods=("GET", "HEAD", "OPTIONS"))
+    http = FakeHttp(
+        failures={
+            "https://example.com/": ScopeViolation(
+                "redirect limit of 0 exceeded",
+                target="https://example.com/",
+                reason=DenialReason.REDIRECT_LIMIT.value,
+            )
+        }
+    )
+
+    result = await ActiveMethodsModule().run(
+        _context(
+            FakeTcp(),
+            scope=scope,
+            known_assets=(_http_url("https://example.com/"),),
+            http=http,
+        ),
+        MethodCheckConfig(),
+    )
+
+    assert result.status is ModuleStatus.OK
+    assert result.errors == ()
+    assert result.metrics["redirected"] == 1
+    assert result.assets[0].attributes["method_redirects"] == ["OPTIONS"]
+    assert "redirect was not followed" in " ".join(result.notes)
+
+
+async def test_method_checks_report_scope_violations_as_errors() -> None:
+    scope = make_scope(domains=("example.com",), methods=("GET", "HEAD", "OPTIONS"))
+    http = FakeHttp(
+        failures={
+            "https://example.com/": ScopeViolation(
+                "redirect escaped scope",
+                target="https://elsewhere.invalid/",
+            )
+        }
+    )
+
+    result = await ActiveMethodsModule().run(
+        _context(
+            FakeTcp(),
+            scope=scope,
+            known_assets=(_http_url("https://example.com/"),),
+            http=http,
+        ),
+        MethodCheckConfig(),
+    )
+
+    assert result.status is ModuleStatus.PARTIAL
+    assert [error.code for error in result.errors] == ["scope.denied"]
+    assert result.metrics["errors"] == 1
+    assert result.metrics["failed"] == 0
+
+
+async def test_method_checks_count_network_failures_without_failing() -> None:
+    scope = make_scope(domains=("example.com",), methods=("GET", "HEAD", "OPTIONS"))
+    http = FakeHttp(failures={"https://example.com/": NetworkError("connection refused")})
+
+    result = await ActiveMethodsModule().run(
+        _context(
+            FakeTcp(),
+            scope=scope,
+            known_assets=(_http_url("https://example.com/"),),
+            http=http,
+        ),
+        MethodCheckConfig(),
+    )
+
+    assert result.status is ModuleStatus.OK
+    assert result.metrics["failed"] == 1
+    assert result.assets[0].attributes["method_failures"] == ["OPTIONS"]
+    assert "failed before a response" in " ".join(result.notes)
+
+
+async def test_method_checks_fall_back_to_direct_host_probing() -> None:
+    scope = make_scope(domains=("example.com",), methods=("GET", "HEAD", "OPTIONS"))
+    http = FakeHttp()
+
+    result = await ActiveMethodsModule().run(
+        _context(FakeTcp(), scope=scope, http=http),
+        MethodCheckConfig(max_urls=2),
+    )
+
+    assert http.calls == [
+        ("OPTIONS", "https://example.com/", 0),
+        ("OPTIONS", "http://example.com/", 0),
+    ]
+    assert "probing hosts directly" in result.notes[0]
+
+
+def test_method_check_config_bounds() -> None:
+    with pytest.raises(ValueError, match="methods must be a list"):
+        MethodCheckConfig(methods=cast(tuple[str, ...], "OPTIONS"))
+    with pytest.raises(ValueError, match="at least one method"):
+        MethodCheckConfig(methods=())
+    with pytest.raises(ValueError, match="unsupported method"):
+        MethodCheckConfig(methods=("PUT",))
+    with pytest.raises(ValueError, match="max_urls"):
+        MethodCheckConfig(max_urls=0)
+    with pytest.raises(ValueError, match="concurrency"):
+        MethodCheckConfig(concurrency=51)
+    with pytest.raises(ValueError, match="max_redirects"):
+        MethodCheckConfig(max_redirects=11)

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from reconforge.modules.active.crawl import ActiveCrawlModule
 from reconforge.modules.active.headers import ActiveHeadersModule
 from reconforge.modules.active.http import ActiveHttpModule
 from reconforge.modules.active.methods import ActiveMethodsModule
@@ -33,6 +34,7 @@ from reconforge.modules.subdomains.merge import SubdomainMergeModule
 from reconforge.modules.subdomains.passive import PassiveSubdomainsModule
 
 BUILTIN_MODULES: tuple[type[BaseModule[Any]], ...] = (
+    ActiveCrawlModule,
     ActiveHeadersModule,
     ActiveHttpModule,
     ActiveMethodsModule,

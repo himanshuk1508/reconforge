@@ -16,6 +16,7 @@ from reconforge.core.context import ExecutionContext
 from reconforge.core.errors import NetworkError, ScanCancelled, ScopeViolation
 from reconforge.models.assets import Asset
 from reconforge.models.enums import AssetKind, DenialReason, ModuleStatus
+from reconforge.modules.active.crawl import ActiveCrawlModule, CrawlConfig
 from reconforge.modules.active.headers import ActiveHeadersModule, HeaderAnalysisConfig
 from reconforge.modules.active.http import ActiveHttpModule, HttpProbeConfig
 from reconforge.modules.active.methods import ActiveMethodsModule, MethodCheckConfig
@@ -1800,3 +1801,282 @@ def test_method_check_config_bounds() -> None:
         MethodCheckConfig(concurrency=51)
     with pytest.raises(ValueError, match="max_redirects"):
         MethodCheckConfig(max_redirects=11)
+
+
+def _html_response(url: str, body: str) -> HttpResult:
+    return HttpResult(
+        url=url,
+        status_code=200,
+        headers={"content-type": "text/html; charset=utf-8"},
+        content=body.encode(),
+    )
+
+
+async def test_crawl_follows_same_scope_links_to_the_depth_limit() -> None:
+    http = FakeHttp(
+        {
+            "https://example.com/": _html_response(
+                "https://example.com/",
+                '<a href="/a">a</a><a href="/b">b</a>',
+            ),
+            "https://example.com/a": _html_response(
+                "https://example.com/a",
+                '<a href="/c">c</a>',
+            ),
+        }
+    )
+
+    result = await ActiveCrawlModule().run(
+        _context(
+            FakeTcp(),
+            known_assets=(_http_url("https://example.com/"),),
+            http=http,
+        ),
+        CrawlConfig(max_pages=10, max_depth=1, respect_robots=False, use_sitemaps=False),
+    )
+
+    assert result.status is ModuleStatus.OK
+    assert http.calls == [
+        ("GET", "https://example.com/", 2),
+        ("GET", "https://example.com/a", 2),
+        ("GET", "https://example.com/b", 2),
+    ]
+    assert {asset.normalized for asset in result.assets} == {
+        "https://example.com/",
+        "https://example.com/a",
+        "https://example.com/b",
+    }
+    assert result.metrics["pages"] == 3
+    assert result.metrics["discovered"] == 2
+    assert result.metrics["truncated"] == 0.0
+    assert result.findings[0].type == "active.crawl"
+
+
+async def test_crawl_honours_zero_depth() -> None:
+    http = FakeHttp(
+        {
+            "https://example.com/": _html_response(
+                "https://example.com/",
+                '<a href="/a">a</a>',
+            )
+        }
+    )
+
+    result = await ActiveCrawlModule().run(
+        _context(
+            FakeTcp(),
+            known_assets=(_http_url("https://example.com/"),),
+            http=http,
+        ),
+        CrawlConfig(max_pages=10, max_depth=0, respect_robots=False, use_sitemaps=False),
+    )
+
+    assert http.calls == [("GET", "https://example.com/", 2)]
+    assert result.metrics["pages"] == 1
+    assert result.metrics["discovered"] == 0
+    assert result.metrics["truncated"] == 0.0
+
+
+async def test_crawl_respects_robots_and_seeds_from_sitemaps() -> None:
+    http = FakeHttp(
+        {
+            "https://example.com/robots.txt": HttpResult(
+                url="https://example.com/robots.txt",
+                status_code=200,
+                headers={"content-type": "text/plain"},
+                content=(
+                    b"User-agent: *\n"
+                    b"Disallow: /private\n"
+                    b"Allow: /private/public\n"
+                    b"Sitemap: https://example.com/sitemap.xml\n"
+                ),
+            ),
+            "https://example.com/sitemap.xml": HttpResult(
+                url="https://example.com/sitemap.xml",
+                status_code=200,
+                headers={"content-type": "application/xml"},
+                content=b"<urlset><url><loc>https://example.com/from-map</loc></url></urlset>",
+            ),
+            "https://example.com/": _html_response(
+                "https://example.com/",
+                (
+                    '<a href="/private/page">hidden</a>'
+                    '<a href="/private/public">allowed</a>'
+                    '<a href="/public">public</a>'
+                ),
+            ),
+        }
+    )
+
+    result = await ActiveCrawlModule().run(
+        _context(
+            FakeTcp(),
+            known_assets=(_http_url("https://example.com/"),),
+            http=http,
+        ),
+        CrawlConfig(max_pages=10, max_depth=1, max_sitemaps=1),
+    )
+
+    assert result.status is ModuleStatus.OK
+    assert http.calls == [
+        ("GET", "https://example.com/robots.txt", 1),
+        ("GET", "https://example.com/sitemap.xml", 1),
+        ("GET", "https://example.com/", 2),
+        ("GET", "https://example.com/from-map", 2),
+        ("GET", "https://example.com/private/public", 2),
+        ("GET", "https://example.com/public", 2),
+    ]
+    assert result.metrics["robots_blocked"] == 1
+    assert result.metrics["sitemaps"] == 1
+    assert {asset.normalized for asset in result.assets} == {
+        "https://example.com/",
+        "https://example.com/from-map",
+        "https://example.com/private/public",
+        "https://example.com/public",
+    }
+
+
+async def test_crawl_skips_out_of_scope_links_without_requesting_them() -> None:
+    http = FakeHttp(
+        {
+            "https://example.com/": _html_response(
+                "https://example.com/",
+                '<a href="https://elsewhere.invalid/x">offsite</a>',
+            )
+        }
+    )
+
+    result = await ActiveCrawlModule().run(
+        _context(
+            FakeTcp(),
+            known_assets=(_http_url("https://example.com/"),),
+            http=http,
+        ),
+        CrawlConfig(max_pages=10, max_depth=1, respect_robots=False, use_sitemaps=False),
+    )
+
+    assert http.calls == [("GET", "https://example.com/", 2)]
+    assert result.metrics["out_of_scope"] == 1
+    assert result.metrics["discovered"] == 0
+
+
+async def test_crawl_ignores_links_in_non_html_responses() -> None:
+    http = FakeHttp(
+        {
+            "https://example.com/": HttpResult(
+                url="https://example.com/",
+                status_code=200,
+                headers={"content-type": "application/json"},
+                content=b'{"link": "<a href=\\"/a\\">a</a>"}',
+            )
+        }
+    )
+
+    result = await ActiveCrawlModule().run(
+        _context(
+            FakeTcp(),
+            known_assets=(_http_url("https://example.com/"),),
+            http=http,
+        ),
+        CrawlConfig(max_pages=10, max_depth=2, respect_robots=False, use_sitemaps=False),
+    )
+
+    assert http.calls == [("GET", "https://example.com/", 2)]
+    assert result.metrics["discovered"] == 0
+
+
+async def test_crawl_treats_unavailable_robots_as_allow_all() -> None:
+    http = FakeHttp(
+        {
+            "https://example.com/": _html_response("https://example.com/", ""),
+        },
+        failures={"https://example.com/robots.txt": NetworkError("connection refused")},
+    )
+
+    result = await ActiveCrawlModule().run(
+        _context(
+            FakeTcp(),
+            known_assets=(_http_url("https://example.com/"),),
+            http=http,
+        ),
+        CrawlConfig(respect_robots=True, use_sitemaps=False),
+    )
+
+    assert result.status is ModuleStatus.OK
+    assert http.calls == [
+        ("GET", "https://example.com/robots.txt", 1),
+        ("GET", "https://example.com/", 2),
+    ]
+    assert "robots.txt was unavailable" in " ".join(result.notes)
+
+
+async def test_crawl_uses_sitemap_fallback_when_robots_declares_none() -> None:
+    http = FakeHttp(
+        {
+            "https://example.com/robots.txt": HttpResult(
+                url="https://example.com/robots.txt",
+                status_code=200,
+                headers={"content-type": "text/plain"},
+                content=b"User-agent: *\nDisallow:\n",
+            ),
+            "https://example.com/sitemap.xml": HttpResult(
+                url="https://example.com/sitemap.xml",
+                status_code=200,
+                headers={"content-type": "application/xml"},
+                content=b"<urlset><url><loc>https://example.com/from-map</loc></url></urlset>",
+            ),
+            "https://example.com/": _html_response("https://example.com/", ""),
+        }
+    )
+
+    result = await ActiveCrawlModule().run(
+        _context(
+            FakeTcp(),
+            known_assets=(_http_url("https://example.com/"),),
+            http=http,
+        ),
+        CrawlConfig(max_pages=5, max_depth=0, max_sitemaps=1),
+    )
+
+    assert {asset.normalized for asset in result.assets} == {
+        "https://example.com/",
+        "https://example.com/from-map",
+    }
+
+
+async def test_crawl_skips_when_get_is_not_allowed() -> None:
+    http = FakeHttp()
+    scope = make_scope(domains=("example.com",), methods=("HEAD",))
+
+    result = await ActiveCrawlModule().run(
+        _context(
+            FakeTcp(),
+            scope=scope,
+            known_assets=(_http_url("https://example.com/"),),
+            http=http,
+        ),
+        CrawlConfig(),
+    )
+
+    assert result.status is ModuleStatus.SKIPPED
+    assert http.calls == []
+    assert "does not allow GET" in result.notes[0]
+
+
+def test_crawl_config_bounds() -> None:
+    with pytest.raises(ValueError, match="max_pages"):
+        CrawlConfig(max_pages=0)
+    with pytest.raises(ValueError, match="max_depth"):
+        CrawlConfig(max_depth=6)
+    with pytest.raises(ValueError, match="concurrency"):
+        CrawlConfig(concurrency=33)
+    with pytest.raises(ValueError, match="max_links_per_page"):
+        CrawlConfig(max_links_per_page=0)
+    with pytest.raises(ValueError, match="max_redirects"):
+        CrawlConfig(max_redirects=11)
+    with pytest.raises(ValueError, match="respect_robots must be a boolean"):
+        CrawlConfig(respect_robots=cast(bool, "yes"))
+    with pytest.raises(ValueError, match="use_sitemaps must be a boolean"):
+        CrawlConfig(use_sitemaps=cast(bool, 1))
+    with pytest.raises(ValueError, match="max_sitemaps"):
+        CrawlConfig(max_sitemaps=11)

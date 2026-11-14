@@ -6,8 +6,8 @@ CLI flag. Active modules use the shared scope guard and never open a connection
 until the hostname, resolved addresses, and port have passed validation.
 
 Phase 5 is **in progress**. `active.ports`, `active.services`, `active.http`,
-`active.tls`, and `active.headers` are implemented; the rest of the phase remains
-planned.
+`active.tls`, `active.headers`, and `active.tech` are implemented; the rest of the
+phase remains planned.
 
 | Slug | Name | Target traffic | Status |
 | --- | --- | --- | --- |
@@ -17,7 +17,7 @@ planned.
 | `active.tls` | TLS analysis | One handshake-only TLS connection per endpoint | Implemented |
 | `active.headers` | Security header analysis | None; analyses headers stored by `active.http` | Implemented |
 | `active.crawl` | Web crawler | Planned | Not implemented |
-| `active.tech` | Technology fingerprinting | Planned | Not implemented |
+| `active.tech` | Technology fingerprinting | One scope-checked `GET` per collected URL, or none with `fetch_html: false` | Implemented |
 | `active.methods` | HTTP method checks | Planned | Not implemented |
 | `active.screenshots` | Optional Playwright screenshots | Planned | Not implemented |
 
@@ -397,10 +397,98 @@ reconforge scan example.com --profile lab-headers.yml --authorized
 
 ---
 
+## `active.tech`
+
+Active technology fingerprinting. The module declares `active.http` as a
+dependency and consumes the in-scope `url` assets it emitted. By default it
+re-fetches each selected URL once with a scope-checked `GET`, then matches a
+bundled signature table against the response headers, the HTML body, and the URL
+path. It never submits forms, follows page links, or probes well-known paths;
+every detection records the evidence that produced it.
+
+The signature table covers common web servers, proxies, CDNs, languages,
+frameworks, CMS platforms, JavaScript libraries, analytics, and font hosts. It
+matches four kinds of evidence:
+
+- **Headers:** `server`, `x-powered-by`, `x-generator`, `x-aspnet-version`,
+  `via`, and `cf-ray` values.
+- **HTML markers:** framework and CMS asset paths, script hosts, and analytics
+  URLs.
+- **Meta generator:** a `<meta name="generator">` value, including the reversed
+  attribute order.
+- **Path extensions:** `.php`, `.aspx`, `.ashx`, and `.jsp` on the requested URL.
+
+Several markers can corroborate one technology. The module merges them into a
+single `technology` asset whose confidence is the highest matched signature and
+whose `sources` list names each contributing evidence type. Version numbers are
+extracted only from header and generator values, never guessed. Bodies are read
+up to 512 KiB and HTML markers are ignored unless the response is HTML or does
+not declare a content type.
+
+Set `fetch_html: false` to make the module network-free: it then fingerprints
+only the curated headers that `active.http` stored and skips cleanly when no URL
+asset carries them. When no URL assets exist at all, the module falls back to
+probing the target and earlier in-scope hosts directly over HTTPS and HTTP,
+subject to the same bounds.
+
+Detections are emitted as `technology` assets. The `value` keeps the display
+name, the `normalized` form is casefolded, and attributes record `category`,
+`confidence`, `sources`, up to 20 matches, hosts, URLs, and versions.
+
+| Key | Default | Bounds | Meaning |
+| --- | --- | --- | --- |
+| `max_urls` | `50` | 1–1000 | In-scope URL assets fingerprinted per run. |
+| `concurrency` | `5` | 1–50 | Concurrent scope-checked fetches. |
+| `max_redirects` | `3` | 0–10 | Scope-checked redirect hops per fetch. |
+| `fetch_html` | `true` | boolean | Fetch bodies; `false` uses only stored headers. |
+| `max_technologies` | `100` | 1–500 | Technology assets emitted per run. |
+
+### Findings
+
+One aggregate `active.tech` finding is emitted when at least one technology is
+detected:
+
+| Type | Severity | Condition |
+| --- | --- | --- |
+| `active.tech` | Informational | At least one signature matched an in-scope response. |
+
+Its evidence lists each technology with category, confidence, sources, and
+versions. The module records `urls`, `fetched`, `technologies`, `truncated`,
+`failed`, and `errors`. Scope-blocked fetches become `scope.denied` errors and
+degrade the result to `partial`; ordinary network failures are counted and noted
+without failing the run. The module never sends a scope-escaping request: each
+redirect hop is re-validated by the shared client.
+
+### Example
+
+```yaml
+version: 1
+name: lab-tech
+description: Probe the front page, then fingerprint the served technology.
+modules: [active.ports, active.services, active.http, active.tech]
+options:
+  active.ports:
+    ports: [443]
+    max_hosts: 5
+  active.services:
+    max_hosts: 5
+  active.http:
+    max_hosts: 5
+  active.tech:
+    max_urls: 20
+    fetch_html: true
+requires_authorization: true
+```
+
+```bash
+reconforge scan example.com --profile lab-tech.yml --authorized
+```
+
+---
+
 ## Current limitations
 
-- Crawling, technology fingerprinting, method checks, and screenshots are not
-  implemented.
+- Crawling, method checks, and screenshots are not implemented.
 - HTTP probing fetches only one document per web service. It does not parse
   forms, follow links, or download additional resources.
 - Service names come from a static port table. The module does not inspect
@@ -413,5 +501,9 @@ reconforge scan example.com --profile lab-headers.yml --authorized
 - `active.headers` evaluates only the curated headers that `active.http` stored.
   It does not follow redirects itself, inspect bodies, or score a response against
   a full compliance rubric.
+- `active.tech` relies on a small bundled signature table. It does not query a
+  vulnerability database, infer versions from asset hashes, or probe well-known
+  paths, so it can miss technologies that leave no matching header, HTML marker,
+  or generator tag.
 - None of the active modules has per-port or per-host shard checkpointing; an
   interrupted run restarts the module and relies on asset deduplication.

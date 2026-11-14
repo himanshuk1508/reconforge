@@ -34,9 +34,10 @@ reconnaissance tools are supported but never mandatory.
 > `active.http` then probes those web services with one scope-checked `GET` and
 > records status, title, redirects, response hashes, and a curated header subset.
 > `active.tls` analyses TLS endpoints for protocol, cipher, certificate, chain
-> fingerprints, and expiry state, and `active.headers` performs network-free
-> security-header analysis over the headers `active.http` stored. Crawling,
-> fuzzing, OSINT, and reporting remain planned; see
+> fingerprints, and expiry state, `active.headers` performs network-free
+> security-header analysis over the headers `active.http` stored, and
+> `active.tech` fingerprints servers, frameworks, and libraries from scoped
+> headers and HTML. Crawling, fuzzing, OSINT, and reporting remain planned; see
 > [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What works today
@@ -65,19 +66,21 @@ reconforge scan example.com -m active.ports -m active.services --authorized
 reconforge scan example.com -m active.ports -m active.services -m active.http --authorized
 reconforge scan example.com -m active.ports -m active.services -m active.tls --authorized
 reconforge scan example.com -m active.ports -m active.services -m active.http -m active.headers --authorized
+reconforge scan example.com -m active.ports -m active.services -m active.http -m active.tech --authorized
 ```
 
 The CLI exposes environment/configuration inspection, workspace lifecycle, the
 `scan` workflow, bounded subdomain discovery (including opt-in recursion),
 deterministic merge and confidence scoring, scope-checked HTTP alive checks, a
 bounded TCP connect port scanner, conservative service identification, bounded
-HTTP probing, TLS posture analysis, and network-free security header analysis.
-Crawling, fuzzing, OSINT, reporting, and `workspace export` remain planned. See
-[docs/PASSIVE.md](docs/PASSIVE.md) for the passive modules,
-[docs/SUBDOMAINS.md](docs/SUBDOMAINS.md) for subdomain discovery, wildcard
-filtering, permutations, recursion, merge, and alive checks, and
-[docs/ACTIVE.md](docs/ACTIVE.md) for active reconnaissance, port scanning,
-service identification, HTTP probing, TLS analysis, and header analysis.
+HTTP probing, TLS posture analysis, network-free security header analysis, and
+scoped technology fingerprinting. Crawling, fuzzing, OSINT, reporting, and
+`workspace export` remain planned. See [docs/PASSIVE.md](docs/PASSIVE.md) for the
+passive modules, [docs/SUBDOMAINS.md](docs/SUBDOMAINS.md) for subdomain
+discovery, wildcard filtering, permutations, recursion, merge, and alive checks,
+and [docs/ACTIVE.md](docs/ACTIVE.md) for active reconnaissance, port scanning,
+service identification, HTTP probing, TLS analysis, header analysis, and
+technology fingerprinting.
 
 ---
 
@@ -127,8 +130,8 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the full security model.
 | Passive recon | DNS records, DNSSEC, SPF/DKIM/DMARC, certificate transparency, Wayback, RDAP, reverse DNS, ASN, IP intelligence, public email discovery, technology intelligence | Phase 3 complete |
 | Subdomains | passive aggregation (crt.sh, Wayback), DNS brute force, permutations, recursive enumeration, target and per-parent wildcard detection and filtering, A/AAAA/CNAME validation, deterministic merge and confidence scoring, scope-checked HTTP alive checks | Phase 4 complete |
 | Subdomains, future | standalone permutation/validation modules and shard-level resumption | Backlog |
-| Active recon | bounded TCP connect port scanning, conservative port-map/TLS/HTTP service identification, single-request HTTP probing with titles, curated headers, and response hashes, TLS certificate/protocol/expiry analysis, and network-free security header analysis | Phase 5 in progress |
-| Active recon, future | crawling, screenshots, methods, technology fingerprinting | Planned (Phase 5) |
+| Active recon | bounded TCP connect port scanning, conservative port-map/TLS/HTTP service identification, single-request HTTP probing with titles, curated headers, and response hashes, TLS certificate/protocol/expiry analysis, network-free security header analysis, and scoped technology fingerprinting | Phase 5 in progress |
+| Active recon, future | crawling, screenshots, methods | Planned (Phase 5) |
 | Fuzzing | directories, files, extensions, backups, parameters, virtual hosts, APIs, Swagger/OpenAPI, GraphQL, JavaScript endpoints, recursive discovery | Planned (Phase 6) |
 | OSINT | GitHub public data, document metadata, domain/email/company intelligence, historical assets, cloud exposure indicators | Planned (Phase 7) |
 | Vulnerability intel | Nuclei integration, CVE lookup, exposure correlation, configuration analysis | Planned (Phase 7) |

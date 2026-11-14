@@ -4,9 +4,9 @@ This document describes the commands that exist in the current tree. Passive
 scanning, bounded subdomain discovery (including opt-in recursion), deterministic
 merge and confidence scoring, scope-checked HTTP alive checks, a bounded TCP
 connect port scanner, conservative service identification, bounded HTTP
-probing, TLS posture analysis, and network-free security header analysis are
-available; the remaining active checks, fuzzing, OSINT, reporting, and
-`workspace export` remain planned.
+probing, TLS posture analysis, network-free security header analysis, and scoped
+technology fingerprinting are available; the remaining active checks, fuzzing,
+OSINT, reporting, and `workspace export` remain planned.
 
 The entry point is the `reconforge` console script:
 
@@ -256,6 +256,7 @@ reconforge scan example.com -m active.ports -m active.services --authorized
 reconforge scan example.com -m active.ports -m active.services -m active.http --authorized
 reconforge scan example.com -m active.ports -m active.services -m active.tls --authorized
 reconforge scan example.com -m active.ports -m active.services -m active.http -m active.headers --authorized
+reconforge scan example.com -m active.ports -m active.services -m active.http -m active.tech --authorized
 reconforge scan example.com --profile standard --authorized
 reconforge scan --resume scan_abc123
 ```
@@ -264,19 +265,22 @@ reconforge scan --resume scan_abc123
 network-free `subdomain.merge` pass but does not run DNS brute force. Select
 `standard`/`deep` or pass `--module subdomain.bruteforce` to opt in to brute
 force. `subdomain.alive`, `active.ports`, `active.services`, `active.http`,
-`active.tls`, and `active.headers` are active modules, so selecting any of them
-requires `--authorized`; `subdomain.merge` needs no authorization because it
-performs no network work. `active.ports` scans the target and earlier in-scope
-host assets for open TCP ports. `active.services` declares `active.ports` as a
-dependency, consumes its `service` assets, and identifies them through a port
-map, one HTTP `HEAD`, and a TLS handshake; when no port-scan assets are available
-it runs its own bounded connect scan. `active.http` declares `active.services` as
+`active.tls`, `active.headers`, and `active.tech` are active modules, so
+selecting any of them requires `--authorized`; `subdomain.merge` needs no
+authorization because it performs no network work. `active.ports` scans the
+target and earlier in-scope host assets for open TCP ports. `active.services`
+declares `active.ports` as a dependency, consumes its `service` assets, and
+identifies them through a port map, one HTTP `HEAD`, and a TLS handshake; when no
+port-scan assets are available it runs its own bounded connect scan. `active.http` declares `active.services` as
 a dependency, consumes the web services it identified, and sends one
 scope-checked `GET` to record status, title, redirects, response headers, and a
 response hash. `active.tls` also depends on `active.services`, re-inspects TLS
 endpoints, and records protocol, cipher, certificate, chain fingerprints, expiry
 state, and issue findings. `active.headers` depends on `active.http` and analyses
-the curated headers it stored without sending another request. See
+the curated headers it stored without sending another request. `active.tech` also
+depends on `active.http`, re-fetches each collected URL once through the
+scope-checked client, and fingerprints servers, frameworks, CMS platforms, and
+libraries; setting `fetch_html: false` restricts it to the stored headers. See
 [ACTIVE.md](ACTIVE.md) for bounds and scope behaviour.
 
 ## Exit codes

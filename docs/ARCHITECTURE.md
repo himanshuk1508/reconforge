@@ -181,14 +181,15 @@ both returned and streamed assets and injects it through
 `ExecutionContext.known_assets`. Modules in the same phase do not see each
 other's assets by default; a module that declares a same-category dependency
 starts a new sub-phase, so the dependency's assets are persisted and injected
-before it runs. Seven modules consume this contract: `subdomain.merge`
+before it runs. Eight modules consume this contract: `subdomain.merge`
 deduplicates and scores the earlier-phase host assets, `subdomain.alive` probes
 only in-scope `domain`, `subdomain`, and `host` assets that sit at or below the
 scan target, `active.ports` scans the target plus those same in-scope host
 assets, `active.services` consumes the `service` assets from `active.ports`,
 `active.http` consumes the web `service` assets from `active.services`,
-`active.tls` consumes the TLS `service` assets from `active.services`, and
-`active.headers` consumes the URL assets from `active.http`. When a later module
+`active.tls` consumes the TLS `service` assets from `active.services`,
+`active.headers` consumes the URL assets from `active.http`, and `active.tech`
+re-fetches those same URL assets for fingerprinting. When a later module
 re-emits an asset with richer attributes, the merge keeps the earlier keys and
 lets the later module's values win, while `module_sources` accumulates every
 contributor.
@@ -477,6 +478,14 @@ data. See [ACTIVE.md](ACTIVE.md).
 and re-emits each analysed URL with `security_headers`,
 `missing_security_headers`, `weak_security_headers`, and `disclosures`. It never
 sends a request, so it adds no new scope surface. See [ACTIVE.md](ACTIVE.md).
+
+`active.tech` consumes the same `url` assets but re-fetches each one once with a
+scope-checked `GET`, bounded by concurrency and redirect limits. It matches
+bundled signatures against response headers, HTML markers, generator tags, and
+URL extensions, then emits `technology` assets whose attributes carry category,
+confidence, evidence sources, versions, and affected hosts and URLs. A
+`fetch_html: false` option keeps it network-free by reading only the stored
+curated headers. See [ACTIVE.md](ACTIVE.md).
 
 Screenshots (Phase 5) use Playwright in a subprocess/worker with the same scope
 guard and a hard navigation timeout. Playwright is an optional extra; absence
@@ -828,8 +837,8 @@ reconforge/
 │       │   ├── subdomains/       # passive.py, bruteforce.py, merge.py,
 │       │   │                     # alive.py, _shared.py
 │       │   ├── active/           # ports.py, services.py, http.py, tls.py,
-│       │   │                     # headers.py (implemented); crawl.py,
-│       │   │                     # tech.py, methods.py, screenshots.py (planned)
+│       │   │                     # headers.py, tech.py (implemented);
+│       │   │                     # crawl.py, methods.py, screenshots.py (planned)
 │       │   ├── fuzz/             # discovery.py, backups.py, params.py,
 │       │   │                     # vhost.py, api_schema.py, graphql.py, js_parser.py
 │       │   ├── osint/            # github.py, documents.py, domain_intel.py,

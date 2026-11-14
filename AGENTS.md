@@ -228,12 +228,16 @@ A change is done only when all of the following are true:
   `active.headers` declares `active.http` as a dependency and performs
   network-free analysis of the curated response headers that `active.http`
   stored, reporting missing baseline headers, weak values, and version
-  disclosure. Port scope checks live in `ScopeMatcher.check_port()` and
+  disclosure. `active.tech` also depends on `active.http`, re-fetches the
+  collected URLs once through the scope-checked client, and fingerprints
+  servers, frameworks, CMS platforms, and libraries from headers, HTML markers,
+  generator tags, and path extensions; `fetch_html: false` restricts it to stored
+  headers. Port scope checks live in `ScopeMatcher.check_port()` and
   `ScopeGuard.require_port()`; TCP probing lives in `net.ports.TcpConnector` and
   TLS handshake inspection in `net.tls.TlsInspector`. Unit and CLI integration
   coverage keep the suite offline through fake resolvers and connectors. Verified
-  on WSL Ubuntu with Python 3.12.16. Crawling, technology fingerprinting, method
-  checks, and screenshots are **not implemented**.
+  on WSL Ubuntu with Python 3.12.16. Crawling, method checks, and screenshots are
+  **not implemented**.
 - No fuzzing, OSINT, reporting, or broader active reconnaissance modules exist
   yet. Do not claim otherwise.
 

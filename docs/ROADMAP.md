@@ -221,7 +221,9 @@ Deliverables:
 - [ ] Web crawler: bounded depth/pages, robots/sitemap awareness, same-scope only.
 - [ ] HTTP method checks limited to scope-allowed methods; `OPTIONS` where safe.
 - [x] Security header analysis — `active.headers`.
-- [ ] Technology fingerprinting (headers, HTML, well-known paths).
+- [x] Technology fingerprinting from response headers, HTML markers, generator
+  tags, and URL extensions — `active.tech`.
+- [ ] Well-known-path technology probes (for example `/wp-login.php`).
 - [ ] Screenshot collection via optional Playwright, scope-guarded, hard timeouts.
 - [ ] Authorization confirmation mandatory for every command in this phase.
 
@@ -242,8 +244,11 @@ title, redirect chain, and response hashes. `active.tls` re-inspects identified
 TLS endpoints and records protocol, cipher, certificate, chain fingerprints,
 expiry state, and issue findings. `active.headers` analyses the curated headers
 that `active.http` stored without contacting the target, reporting missing
-baseline headers, weak values, and version disclosure. Crawling, technology
-fingerprinting, method checks, and screenshots remain unimplemented. Verified on
+baseline headers, weak values, and version disclosure. `active.tech` depends on
+`active.http`, re-fetches each collected URL once through the scope-checked
+client, and fingerprints servers, frameworks, CMS platforms, and libraries from
+headers, HTML markers, generator tags, and path extensions. Crawling, method
+checks, well-known-path probes, and screenshots remain unimplemented. Verified on
 WSL Ubuntu with Python 3.12.16. See [ACTIVE.md](ACTIVE.md).
 
 ---

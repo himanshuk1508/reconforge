@@ -6,8 +6,8 @@ CLI flag. Active modules use the shared scope guard and never open a connection
 until the hostname, resolved addresses, and port have passed validation.
 
 Phase 5 is **in progress**. `active.ports`, `active.services`, `active.http`,
-`active.tls`, `active.headers`, and `active.tech` are implemented; the rest of the
-phase remains planned.
+`active.tls`, `active.headers`, `active.tech`, and `active.methods` are
+implemented; the rest of the phase remains planned.
 
 | Slug | Name | Target traffic | Status |
 | --- | --- | --- | --- |
@@ -18,7 +18,7 @@ phase remains planned.
 | `active.headers` | Security header analysis | None; analyses headers stored by `active.http` | Implemented |
 | `active.crawl` | Web crawler | Planned | Not implemented |
 | `active.tech` | Technology fingerprinting | One scope-checked `GET` per collected URL, or none with `fetch_html: false` | Implemented |
-| `active.methods` | HTTP method checks | Planned | Not implemented |
+| `active.methods` | HTTP method checks | One scope-allowed `OPTIONS` request per collected URL | Implemented |
 | `active.screenshots` | Optional Playwright screenshots | Planned | Not implemented |
 
 ---
@@ -486,9 +486,92 @@ reconforge scan example.com --profile lab-tech.yml --authorized
 
 ---
 
+## `active.methods`
+
+Scoped HTTP method checks. The module declares `active.http` as a dependency and
+consumes the in-scope `url` assets it emitted. For each URL it sends one request
+per configured method, but only for methods the scope file explicitly allows;
+methods filtered out by scope are never sent. If the scope file allows none of
+the configured methods, the module skips with a note that names the allowed set.
+
+Only safe, idempotent methods may be configured: `OPTIONS`, `GET`, and `HEAD`.
+The default is `OPTIONS`, which is the standard way to learn what a server
+advertises without changing state. The module never sends `PUT`, `DELETE`,
+`PATCH`, `CONNECT`, or `TRACE`; if an `Allow` header advertises one of those, it
+reports it instead.
+
+Redirects are not followed by default. A redirect response is recorded as a
+`redirected` outcome rather than an error, so no out-of-scope hop is contacted.
+Raising `max_redirects` lets the scope-checked client follow hops, with each one
+re-validated.
+
+Each `Allow` header is parsed into a bounded set of method tokens and merged
+across the responses for a URL. The module re-emits the URL asset with
+`method_status`, `advertised_methods`, `method_redirects`, and
+`method_failures`, so later phases can see the observed methods without another
+request.
+
+| Key | Default | Bounds | Meaning |
+| --- | --- | --- | --- |
+| `methods` | `[OPTIONS]` | subset of `GET`, `HEAD`, `OPTIONS` | Methods probed, intersected with `allow.methods`. |
+| `max_urls` | `50` | 1–1000 | In-scope URL assets probed per run. |
+| `concurrency` | `5` | 1–50 | Concurrent method probes. |
+| `max_redirects` | `0` | 0–10 | Scope-checked redirect hops per probe. |
+
+### Findings
+
+| Type | Severity | Condition |
+| --- | --- | --- |
+| `active.methods` | Informational | At least one method probe completed. |
+| `active.methods.risky` | Low | A response advertises `PUT`, `DELETE`, `PATCH`, `CONNECT`, or `TRACE`. |
+
+The aggregate finding lists each URL's status codes, advertised methods,
+redirects, and failures. The risky finding carries the URL-to-method mapping so
+an operator can review authorization controls for methods this module
+deliberately does not send. Metrics are `urls`, `methods`, `probes`,
+`advertised`, `risky`, `redirected`, `failed`, and `errors`. Scope-blocked probes
+become `scope.denied` errors and degrade the result to `partial`; redirect-limit
+outcomes and ordinary network failures are counted without failing the run.
+
+### Example
+
+The scope file must allow `OPTIONS`; the built-in default of `GET, HEAD` is not
+enough for the default method configuration.
+
+```yaml
+# scope.yml (excerpt)
+allow:
+  domains: [example.com]
+  methods: [GET, HEAD, OPTIONS]
+```
+
+```yaml
+version: 1
+name: lab-methods
+description: Probe the front page, then check its advertised HTTP methods.
+modules: [active.ports, active.services, active.http, active.methods]
+options:
+  active.ports:
+    ports: [443]
+    max_hosts: 5
+  active.services:
+    max_hosts: 5
+  active.http:
+    max_hosts: 5
+  active.methods:
+    max_urls: 20
+requires_authorization: true
+```
+
+```bash
+reconforge scan example.com --profile lab-methods.yml --authorized
+```
+
+---
+
 ## Current limitations
 
-- Crawling, method checks, and screenshots are not implemented.
+- Crawling and screenshots are not implemented.
 - HTTP probing fetches only one document per web service. It does not parse
   forms, follow links, or download additional resources.
 - Service names come from a static port table. The module does not inspect
@@ -505,5 +588,8 @@ reconforge scan example.com --profile lab-tech.yml --authorized
   vulnerability database, infer versions from asset hashes, or probe well-known
   paths, so it can miss technologies that leave no matching header, HTML marker,
   or generator tag.
+- `active.methods` reports methods advertised by `Allow` but does not test them.
+  A server that accepts a state-changing method without advertising it is not
+  detected, and the module does not assess per-path authorization.
 - None of the active modules has per-port or per-host shard checkpointing; an
   interrupted run restarts the module and relies on asset deduplication.

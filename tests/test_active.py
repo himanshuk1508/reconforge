@@ -16,6 +16,7 @@ from reconforge.core.context import ExecutionContext
 from reconforge.core.errors import NetworkError, ScanCancelled, ScopeViolation
 from reconforge.models.assets import Asset
 from reconforge.models.enums import AssetKind, ModuleStatus
+from reconforge.modules.active.headers import ActiveHeadersModule, HeaderAnalysisConfig
 from reconforge.modules.active.http import ActiveHttpModule, HttpProbeConfig
 from reconforge.modules.active.ports import ActivePortsModule, PortScanConfig
 from reconforge.modules.active.services import ActiveServicesModule, ServiceDetectConfig
@@ -757,6 +758,8 @@ async def test_http_probe_consumes_web_service_assets() -> None:
                 headers={
                     "server": "nginx",
                     "content-type": "text/html; charset=utf-8",
+                    "strict-transport-security": "max-age=31536000",
+                    "set-cookie": "session=secret",
                 },
                 content=content,
                 redirects=("https://example.com:443/home",),
@@ -794,6 +797,12 @@ async def test_http_probe_consumes_web_service_assets() -> None:
     assert asset.attributes["scheme"] == "https"
     assert asset.attributes["host"] == "example.com"
     assert asset.attributes["target_source"] == "active.services"
+    assert asset.attributes["headers"] == {
+        "content-type": "text/html; charset=utf-8",
+        "server": "nginx",
+        "strict-transport-security": "max-age=31536000",
+    }
+    assert "set-cookie" not in asset.attributes["headers"]
     assert len(str(asset.attributes["content_sha256"])) == 64
     assert result.metrics["responded"] == 1
     assert result.metrics["redirected"] == 1
@@ -1173,3 +1182,230 @@ def test_tls_analysis_config_bounds() -> None:
         TlsAnalysisConfig(expiry_warning_days=366)
     with pytest.raises(ValueError, match="fallback_scan must be a boolean"):
         TlsAnalysisConfig(fallback_scan=cast(bool, "yes"))
+
+
+def _http_url(
+    url: str,
+    *,
+    headers: dict[str, str] | None = None,
+    status_code: int = 200,
+    content_type: str | None = "text/html; charset=utf-8",
+    in_scope: bool = True,
+) -> Asset:
+    attributes: dict[str, object] = {"source": "active.http", "status_code": status_code}
+    if content_type is not None:
+        attributes["content_type"] = content_type
+    if headers is not None:
+        attributes["headers"] = headers
+    return Asset.create(AssetKind.URL, url, in_scope=in_scope, attributes=attributes)
+
+
+async def test_header_analysis_consumes_http_url_assets() -> None:
+    known = (
+        _http_url(
+            "https://example.com/",
+            headers={
+                "server": "nginx/1.24.0",
+                "x-powered-by": "PHP/8.2",
+                "x-content-type-options": "sniff",
+                "x-frame-options": "ALLOW-FROM https://partner.invalid/",
+                "strict-transport-security": "max-age=0",
+                "content-security-policy": "default-src 'self'; script-src 'unsafe-inline'",
+            },
+        ),
+        _http_url(
+            "http://example.com/",
+            headers={"content-type": "text/html"},
+            content_type="text/html",
+        ),
+        _http_url(
+            "https://outside.example.net/",
+            headers={"server": "apache"},
+            in_scope=False,
+        ),
+    )
+
+    result = await ActiveHeadersModule().run(
+        _context(FakeTcp(), known_assets=known),
+        HeaderAnalysisConfig(),
+    )
+
+    assert result.status is ModuleStatus.OK
+    assert result.metrics["urls_considered"] == 2
+    assert result.metrics["analysed"] == 2
+    assert result.metrics["with_disclosures"] == 1
+    assert result.metrics["errors"] == 0
+    assets = {asset.value: asset for asset in result.assets}
+    assert set(assets) == {"https://example.com/", "http://example.com/"}
+    https = assets["https://example.com/"]
+    assert https.kind is AssetKind.URL
+    assert https.attributes["source"] == "active.headers"
+    assert https.attributes["security_headers"] == {
+        "content-security-policy": "default-src 'self'; script-src 'unsafe-inline'",
+        "strict-transport-security": "max-age=0",
+        "x-content-type-options": "sniff",
+        "x-frame-options": "ALLOW-FROM https://partner.invalid/",
+    }
+    assert set(https.attributes["missing_security_headers"]) == {
+        "permissions-policy",
+        "referrer-policy",
+    }
+    assert set(https.attributes["weak_security_headers"]) == {
+        "content-security-policy",
+        "strict-transport-security",
+        "x-content-type-options",
+        "x-frame-options",
+    }
+    assert https.attributes["disclosures"] == ["server", "x-powered-by"]
+    assert https.attributes["status_code"] == 200
+    assert https.attributes["content_type"] == "text/html; charset=utf-8"
+    assert "https://example.com/" not in {
+        asset.value for asset in result.assets if not asset.in_scope
+    }
+
+    types = {finding.type for finding in result.findings}
+    assert types == {
+        "active.headers",
+        "active.headers.disclosure",
+        "active.headers.missing",
+        "active.headers.weak",
+    }
+    missing = [finding for finding in result.findings if finding.type == "active.headers.missing"]
+    assert {finding.evidence["header"] for finding in missing} == {
+        "content-security-policy",
+        "permissions-policy",
+        "referrer-policy",
+        "x-content-type-options",
+        "x-frame-options",
+    }
+    weak = [finding for finding in result.findings if finding.type == "active.headers.weak"]
+    assert {finding.evidence["header"] for finding in weak} == {
+        "content-security-policy",
+        "strict-transport-security",
+        "x-content-type-options",
+        "x-frame-options",
+    }
+    disclosure = next(
+        finding for finding in result.findings if finding.type == "active.headers.disclosure"
+    )
+    assert disclosure.evidence["headers"] == ["server", "x-powered-by"]
+    assert disclosure.evidence["responses"] == 1
+
+
+async def test_header_analysis_accepts_strong_https_headers() -> None:
+    known = (
+        _http_url(
+            "https://example.com/",
+            headers={
+                "strict-transport-security": "max-age=63072000; includeSubDomains",
+                "content-security-policy": "default-src 'self'; object-src 'none'",
+                "x-content-type-options": "nosniff",
+                "x-frame-options": "DENY",
+                "referrer-policy": "strict-origin-when-cross-origin",
+                "permissions-policy": "geolocation=()",
+            },
+        ),
+    )
+
+    result = await ActiveHeadersModule().run(
+        _context(FakeTcp(), known_assets=known),
+        HeaderAnalysisConfig(),
+    )
+
+    assert result.metrics["missing"] == 0
+    assert result.metrics["weak"] == 0
+    assert [finding.type for finding in result.findings] == ["active.headers"]
+    assert result.notes == ("no baseline header gaps were found in the collected responses",)
+    assert result.assets[0].attributes["missing_security_headers"] == []
+    assert result.assets[0].attributes["weak_security_headers"] == []
+    assert "permissions-policy" in result.assets[0].attributes["security_headers"]
+
+
+async def test_header_analysis_skips_without_url_assets() -> None:
+    result = await ActiveHeadersModule().run(
+        _context(FakeTcp()),
+        HeaderAnalysisConfig(),
+    )
+
+    assert result.status is ModuleStatus.SKIPPED
+    assert "no in-scope URL assets" in result.notes[0]
+
+
+async def test_header_analysis_skips_when_urls_lack_headers() -> None:
+    known = (_http_url("https://example.com/", headers=None),)
+
+    result = await ActiveHeadersModule().run(
+        _context(FakeTcp(), known_assets=known),
+        HeaderAnalysisConfig(),
+    )
+
+    assert result.status is ModuleStatus.SKIPPED
+    assert result.metrics == {}
+    assert "did not include response headers" in result.notes[0]
+
+
+async def test_header_analysis_ignores_unrelated_hosts_and_limits_urls() -> None:
+    known = (
+        _http_url("https://app0.example.com/", headers={"server": "nginx"}),
+        _http_url("https://app1.example.com/", headers={"server": "nginx"}),
+        _http_url("https://app2.example.com/", headers={"server": "nginx"}),
+        _http_url("https://elsewhere.invalid/", headers={"server": "nginx"}),
+    )
+
+    result = await ActiveHeadersModule().run(
+        _context(FakeTcp(), known_assets=known),
+        HeaderAnalysisConfig(max_urls=2),
+    )
+
+    assert result.metrics["urls_considered"] == 2
+    assert result.metrics["analysed"] == 2
+    assert {asset.value for asset in result.assets} == {
+        "https://app0.example.com/",
+        "https://app1.example.com/",
+    }
+
+
+async def test_header_analysis_skips_headerless_urls_without_consuming_budget() -> None:
+    known = (
+        _http_url("https://a.example.com/", headers=None),
+        _http_url("https://b.example.com/", headers={"server": "nginx"}),
+    )
+
+    result = await ActiveHeadersModule().run(
+        _context(FakeTcp(), known_assets=known),
+        HeaderAnalysisConfig(max_urls=1),
+    )
+
+    assert result.status is ModuleStatus.OK
+    assert result.metrics["analysed"] == 1
+    assert {asset.value for asset in result.assets} == {"https://b.example.com/"}
+
+
+async def test_header_analysis_honours_policy_toggles() -> None:
+    known = (
+        _http_url(
+            "https://example.com/",
+            headers={"content-security-policy": "default-src 'unsafe-inline'"},
+        ),
+    )
+
+    result = await ActiveHeadersModule().run(
+        _context(FakeTcp(), known_assets=known),
+        HeaderAnalysisConfig(check_csp=False, check_hsts=False, flag_inline_csp=False),
+    )
+
+    assert result.metrics["missing"] == 4
+    assert result.metrics["weak"] == 0
+
+
+def test_header_analysis_config_bounds() -> None:
+    with pytest.raises(ValueError, match="max_urls"):
+        HeaderAnalysisConfig(max_urls=0)
+    with pytest.raises(ValueError, match="max_urls"):
+        HeaderAnalysisConfig(max_urls=1001)
+    with pytest.raises(ValueError, match="check_csp must be a boolean"):
+        HeaderAnalysisConfig(check_csp=cast(bool, "yes"))
+    with pytest.raises(ValueError, match="check_hsts must be a boolean"):
+        HeaderAnalysisConfig(check_hsts=cast(bool, 1))
+    with pytest.raises(ValueError, match="flag_inline_csp must be a boolean"):
+        HeaderAnalysisConfig(flag_inline_csp=cast(bool, "no"))

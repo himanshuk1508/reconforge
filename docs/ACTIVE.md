@@ -5,8 +5,9 @@ module in this phase requires both a confirmed scope file and the `--authorized`
 CLI flag. Active modules use the shared scope guard and never open a connection
 until the hostname, resolved addresses, and port have passed validation.
 
-Phase 5 is **in progress**. `active.ports`, `active.services`, `active.http`, and
-`active.tls` are implemented; the rest of the phase remains planned.
+Phase 5 is **in progress**. `active.ports`, `active.services`, `active.http`,
+`active.tls`, and `active.headers` are implemented; the rest of the phase remains
+planned.
 
 | Slug | Name | Target traffic | Status |
 | --- | --- | --- | --- |
@@ -14,9 +15,8 @@ Phase 5 is **in progress**. `active.ports`, `active.services`, `active.http`, an
 | `active.services` | Service identification | Port-map inference, one scoped `HEAD`, TLS handshake | Implemented |
 | `active.http` | HTTP probing | One scoped `GET` per web service | Implemented |
 | `active.tls` | TLS analysis | One handshake-only TLS connection per endpoint | Implemented |
-| `active.tls` | TLS analysis | Planned | Not implemented |
+| `active.headers` | Security header analysis | None; analyses headers stored by `active.http` | Implemented |
 | `active.crawl` | Web crawler | Planned | Not implemented |
-| `active.headers` | Security header analysis | Planned | Not implemented |
 | `active.tech` | Technology fingerprinting | Planned | Not implemented |
 | `active.methods` | HTTP method checks | Planned | Not implemented |
 | `active.screenshots` | Optional Playwright screenshots | Planned | Not implemented |
@@ -142,8 +142,8 @@ Web probes use `http` for ports `80` and `8080`, and `https` for `443` and
 `8443`. TLS handshakes are limited to `443`, `465`, `636`, `990`, `993`, `995`,
 and `8443`. Certificate verification is attempted first; if it fails, a second
 unverified handshake records the endpoint as TLS with `tls_trusted: false` and
-no certificate details. Both the `HEAD` request and every TLS handshake acquire
-the shared rate limiter.
+only fingerprint-level certificate metadata. Both the `HEAD` request and every TLS
+handshake acquire the shared rate limiter.
 
 ### Metrics and findings
 
@@ -195,6 +195,8 @@ records:
   whitespace-collapsed, and capped at 200 characters;
 - SHA-256 and byte length of the bounded response body;
 - `server`, `content-type`, redirect count, scheme, port, and elapsed time;
+- a curated, bounded subset of response headers (no `set-cookie`, authorization,
+  or other sensitive headers) for later analysis by `active.headers`;
 - the originating service asset (or the direct-probe fallback) as
   `target_source`.
 
@@ -320,10 +322,85 @@ reconforge scan example.com --profile lab-tls.yml --authorized
 
 ---
 
+## `active.headers`
+
+Network-free security header analysis. The module declares `active.http` as a
+dependency and consumes the scoped `url` assets it emitted. It never contacts the
+target; every judgement is made from the curated response headers that
+`active.http` stored, and it skips cleanly when no URL assets or no stored
+headers are available.
+
+For each collected response it checks six baseline headers and reports gaps,
+weak values, and version disclosure:
+
+| Header | Applies to | Weak when |
+| --- | --- | --- |
+| `strict-transport-security` | HTTPS responses | `max-age` is missing or `0`. |
+| `content-security-policy` | HTML responses | Contains `'unsafe-inline'`. |
+| `x-content-type-options` | every response | Value is not `nosniff`. |
+| `x-frame-options` | every response | Value is not `DENY` or `SAMEORIGIN`. |
+| `referrer-policy` | every response | Value contains `unsafe-url`. |
+| `permissions-policy` | every response | Missing only. |
+
+The module re-emits each analysed `url` asset with `security_headers`,
+`missing_security_headers`, `weak_security_headers`, and `disclosures`
+attributes. The engine merge keeps the original response `headers` and unions
+`module_sources`, so later phases retain both the raw curated headers and the
+analysis.
+
+| Key | Default | Bounds | Meaning |
+| --- | --- | --- | --- |
+| `max_urls` | `100` | 1–1000 | Collected URL assets inspected per run. |
+| `check_csp` | `true` | boolean | Require CSP on HTML responses. |
+| `check_hsts` | `true` | boolean | Require HSTS on HTTPS responses. |
+| `flag_inline_csp` | `true` | boolean | Report `'unsafe-inline'` in CSP. |
+
+### Findings
+
+One aggregate `active.headers` finding summarises the responses. Additional
+findings are emitted only when the condition occurs:
+
+| Type | Severity | Condition |
+| --- | --- | --- |
+| `active.headers.missing` | Low | A baseline header is absent from at least one response. |
+| `active.headers.weak` | Low | A present header uses a value that weakens it. |
+| `active.headers.disclosure` | Informational | A response exposes `server`, `x-powered-by`, `x-aspnet-version`, or `x-generator`. |
+
+The module records `urls_considered`, `analysed`, `with_disclosures`, `missing`,
+`weak`, and `errors`. It has no network failure mode: scope violations are
+impossible because it sends no requests, and missing inputs produce a `skipped`
+result with a note pointing at `active.http`.
+
+### Example
+
+```yaml
+version: 1
+name: lab-headers
+description: Probe the front page, then analyse its security headers.
+modules: [active.ports, active.services, active.http, active.headers]
+options:
+  active.ports:
+    ports: [443]
+    max_hosts: 5
+  active.services:
+    max_hosts: 5
+  active.http:
+    max_hosts: 5
+  active.headers:
+    max_urls: 20
+requires_authorization: true
+```
+
+```bash
+reconforge scan example.com --profile lab-headers.yml --authorized
+```
+
+---
+
 ## Current limitations
 
-- Crawling, header analysis, technology fingerprinting, method checks, and
-  screenshots are not implemented.
+- Crawling, technology fingerprinting, method checks, and screenshots are not
+  implemented.
 - HTTP probing fetches only one document per web service. It does not parse
   forms, follow links, or download additional resources.
 - Service names come from a static port table. The module does not inspect
@@ -333,5 +410,8 @@ reconforge scan example.com --profile lab-tls.yml --authorized
 - `active.tls` records the certificate and chain fingerprints, but it does not
   build or validate a trust path itself, enumerate supported cipher suites, or
   produce a letter grade.
+- `active.headers` evaluates only the curated headers that `active.http` stored.
+  It does not follow redirects itself, inspect bodies, or score a response against
+  a full compliance rubric.
 - None of the active modules has per-port or per-host shard checkpointing; an
   interrupted run restarts the module and relies on asset deduplication.

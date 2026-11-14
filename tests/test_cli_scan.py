@@ -87,12 +87,25 @@ class FakeTlsClient:
 class FakeHttpClient:
     """Always answers HEAD/GET with a 200 and records the requested URLs."""
 
-    def __init__(self, *args: object, **kwargs: object) -> None:
+    def __init__(
+        self,
+        *args: object,
+        headers: dict[str, str] | None = None,
+        content: bytes = b"",
+        **kwargs: object,
+    ) -> None:
+        self.headers = headers or {}
+        self.content = content
         self.calls: list[tuple[str, str]] = []
 
     async def request(self, method: str, url: str, **kwargs: object) -> HttpResult:
         self.calls.append((method, url))
-        return HttpResult(url=url, status_code=200)
+        return HttpResult(
+            url=url,
+            status_code=200,
+            headers=self.headers,
+            content=self.content,
+        )
 
     async def aclose(self) -> None:
         return None
@@ -415,6 +428,81 @@ def test_scan_probes_http_after_service_identification(
     ]
     assert [module["status"] for module in summary["modules"]] == ["ok", "ok", "ok"]
     assert summary["modules"][2]["assets"] == 1
+    assert tcp.calls == [("93.184.216.34", 443)]
+    assert tls.calls == [("93.184.216.34", 443, "example.com")]
+    assert http.calls == [
+        ("HEAD", "https://example.com:443/"),
+        ("GET", "https://example.com:443/"),
+    ]
+
+
+def test_scan_analyses_headers_after_http_probe(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    env = _create_workspace(tmp_path)
+    env.update(
+        {
+            "RECONFORGE_GLOBAL_RPS": "100",
+            "RECONFORGE_PER_HOST_RPS": "100",
+            "RECONFORGE_BURST": "100",
+        }
+    )
+    tcp = FakeTcpClient({443})
+    tls = FakeTlsClient()
+    http = FakeHttpClient(
+        headers={
+            "server": "nginx/1.24.0",
+            "x-content-type-options": "nosniff",
+            "content-type": "text/html; charset=utf-8",
+        }
+    )
+    monkeypatch.setattr(scan_commands, "TcpConnector", lambda: tcp)
+    monkeypatch.setattr(scan_commands, "TlsInspector", lambda: tls)
+    monkeypatch.setattr(scan_commands, "build_scoped_client", lambda *args, **kwargs: http)
+    monkeypatch.setattr(
+        scan_commands,
+        "DnsAddressResolver",
+        lambda **kwargs: FakeResolver({"example.com": ["93.184.216.34"]}),
+    )
+    profile = tmp_path / "active-headers.yml"
+    profile.write_text(
+        "version: 1\n"
+        "name: active-headers\n"
+        "description: Probe the web service, then analyse its headers.\n"
+        "modules: [active.headers, active.http, active.ports, active.services]\n"
+        "options:\n"
+        "  active.ports:\n"
+        "    ports: [443]\n"
+        "    max_hosts: 1\n"
+        "  active.services:\n"
+        "    ports: [443]\n"
+        "    max_hosts: 1\n"
+        "  active.http:\n"
+        "    max_hosts: 1\n"
+        "  active.headers:\n"
+        "    max_urls: 5\n"
+        "requires_authorization: true\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        ["--json", "scan", "example.com", "--profile", str(profile), "--authorized"],
+        env=env,
+    )
+
+    assert result.exit_code == 0, result.stdout + result.stderr
+    summary = json.loads(result.stdout)["scan"]
+    assert summary["status"] == "completed"
+    assert [module["module"] for module in summary["modules"]] == [
+        "active.ports",
+        "active.services",
+        "active.http",
+        "active.headers",
+    ]
+    assert [module["status"] for module in summary["modules"]] == ["ok", "ok", "ok", "ok"]
+    assert summary["modules"][3]["assets"] == 1
     assert tcp.calls == [("93.184.216.34", 443)]
     assert tls.calls == [("93.184.216.34", 443, "example.com")]
     assert http.calls == [

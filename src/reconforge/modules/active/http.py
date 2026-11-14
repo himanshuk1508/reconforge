@@ -24,7 +24,7 @@ from reconforge.models.assets import Asset, normalize_url
 from reconforge.models.enums import AssetKind, Confidence, ModuleCategory, Severity
 from reconforge.models.findings import Finding
 from reconforge.models.results import ModuleError, ModuleResult
-from reconforge.modules.active._shared import authority, candidate_hosts
+from reconforge.modules.active._shared import authority, candidate_hosts, curated_headers
 from reconforge.modules.base import BaseModule
 from reconforge.modules.passive._shared import (
     build_result,
@@ -93,6 +93,7 @@ class _Probed:
     content_length: int
     server: str | None
     content_type: str | None
+    headers: dict[str, str]
     redirects: tuple[str, ...]
     elapsed_ms: float
 
@@ -164,6 +165,7 @@ class ActiveHttpModule(BaseModule[HttpProbeConfig]):
                         content_length=len(result.content),
                         server=_header(result.header("server")),
                         content_type=_header(result.header("content-type")),
+                        headers=curated_headers(result.headers),
                         redirects=result.redirects,
                         elapsed_ms=round(result.elapsed_ms, 3),
                     )
@@ -300,6 +302,8 @@ def _response_asset(ctx: ExecutionContext, item: _Probed) -> Asset | None:
         attributes["server"] = item.server
     if item.content_type:
         attributes["content_type"] = item.content_type
+    if item.headers:
+        attributes["headers"] = item.headers
     return url_asset(ctx, final_url, attributes=attributes)
 
 

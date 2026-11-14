@@ -9,7 +9,7 @@ the service detector cannot drift apart on scope or cancellation behaviour.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 
 from reconforge.core.context import ExecutionContext
 from reconforge.core.errors import ReconForgeError, ScopeViolation
@@ -45,6 +45,44 @@ DEFAULT_PORTS = (
     27017,
 )
 HOST_KINDS = frozenset({AssetKind.DOMAIN, AssetKind.SUBDOMAIN, AssetKind.HOST, AssetKind.IP})
+CURATED_HEADERS = frozenset(
+    {
+        "cache-control",
+        "content-language",
+        "content-security-policy",
+        "content-security-policy-report-only",
+        "content-type",
+        "cross-origin-embedder-policy",
+        "cross-origin-opener-policy",
+        "cross-origin-resource-policy",
+        "permissions-policy",
+        "referrer-policy",
+        "server",
+        "strict-transport-security",
+        "via",
+        "x-aspnet-version",
+        "x-content-type-options",
+        "x-frame-options",
+        "x-generator",
+        "x-powered-by",
+        "x-xss-protection",
+    }
+)
+_MAX_HEADER_VALUE_CHARS = 256
+
+
+def curated_headers(headers: Mapping[str, str]) -> dict[str, str]:
+    """Return a bounded, sensitive-data-free subset of response headers."""
+
+    selected: dict[str, str] = {}
+    for name in sorted(CURATED_HEADERS):
+        value = headers.get(name)
+        if not value:
+            continue
+        collapsed = " ".join(value.split())
+        if collapsed:
+            selected[name] = collapsed[:_MAX_HEADER_VALUE_CHARS]
+    return selected
 
 
 def normalize_ports(value: object) -> tuple[int, ...]:
@@ -173,11 +211,13 @@ async def probe_ports(
 
 
 __all__ = [
+    "CURATED_HEADERS",
     "DEFAULT_PORTS",
     "HOST_KINDS",
     "allowed_ports",
     "authority",
     "candidate_hosts",
+    "curated_headers",
     "normalize_ports",
     "probe_ports",
     "resolve_hosts",

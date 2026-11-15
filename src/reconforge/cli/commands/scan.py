@@ -29,6 +29,7 @@ from reconforge.core.registry import ModuleRegistry, default_registry
 from reconforge.core.workspaces import Workspace, WorkspaceService
 from reconforge.models.assets import normalize_host
 from reconforge.models.enums import ScanStatus
+from reconforge.net.browser_impl import build_browser
 from reconforge.net.client import build_scoped_client
 from reconforge.net.dns import DnsAddressResolver, DnsRecordClient
 from reconforge.net.ports import TcpConnector
@@ -146,6 +147,12 @@ async def _execution_context(
         limiter=limiter,
         tcp=TcpConnector(),
         tls=TlsInspector(),
+        browser=build_browser(
+            enabled=config.browser.enabled,
+            timeout_s=config.browser.timeout_s,
+            width=config.browser.width,
+            height=config.browser.height,
+        ),
         providers=ProviderRuntime(
             http=provider_http,
             cache=StorageProviderCache(storage),
@@ -157,6 +164,7 @@ async def _execution_context(
     finally:
         await http.aclose()
         await provider_http.aclose()
+        await context.browser.close()
 
 
 def _print_summary(summary: ScanSummary) -> None:

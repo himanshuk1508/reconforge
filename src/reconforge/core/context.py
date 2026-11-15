@@ -10,6 +10,7 @@ from reconforge.config.schema import AppConfig
 from reconforge.core.cancellation import CancellationToken
 from reconforge.models.assets import Asset
 from reconforge.models.findings import Finding
+from reconforge.net.browser import Browser, NoBrowser
 from reconforge.net.client import ScopedHttpClient
 from reconforge.net.dns import DnsQuery
 from reconforge.net.ports import TcpConnector
@@ -45,6 +46,7 @@ class ExecutionContext:
     sink: ResultSink | None = None
     tcp: TcpConnector = field(default_factory=TcpConnector)
     tls: TlsInspector = field(default_factory=TlsInspector)
+    browser: Browser = field(default_factory=NoBrowser)
     known_assets: tuple[Asset, ...] = ()
     workspace: str | None = None
     scan_id: str | None = None

@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import logging
 import ssl
 from datetime import UTC, datetime, timedelta
-from typing import cast
+from typing import Any, cast
 
 import pytest
 
@@ -21,6 +22,7 @@ from reconforge.modules.active.headers import ActiveHeadersModule, HeaderAnalysi
 from reconforge.modules.active.http import ActiveHttpModule, HttpProbeConfig
 from reconforge.modules.active.methods import ActiveMethodsModule, MethodCheckConfig
 from reconforge.modules.active.ports import ActivePortsModule, PortScanConfig
+from reconforge.modules.active.screenshots import ActiveScreenshotsModule, ScreenshotConfig
 from reconforge.modules.active.services import ActiveServicesModule, ServiceDetectConfig
 from reconforge.modules.active.tech import ActiveTechModule, TechFingerprintConfig
 from reconforge.modules.active.tls import ActiveTlsModule, TlsAnalysisConfig
@@ -117,12 +119,13 @@ def _context(
     limiter: RecordingLimiter | None = None,
     http: FakeHttp | None = None,
     tls: FakeTls | None = None,
+    browser: Any | None = None,
 ) -> ExecutionContext:
     guard, resolver = make_guard(
         scope or make_scope(domains=("example.com",)),
         records or {"example.com": ["93.184.216.34"]},
     )
-    return ExecutionContext(
+    ctx = ExecutionContext(
         config=AppConfig(rate_limit=RateLimitConfig(global_rps=1000, per_host_rps=1000, burst=50)),
         scope=guard,
         http=cast(ScopedHttpClient, http or object()),
@@ -135,6 +138,9 @@ def _context(
         limiter=cast(HostRateLimiter, limiter or RecordingLimiter()),
         known_assets=known_assets,
     )
+    if browser is not None:
+        return dataclasses.replace(ctx, browser=browser)
+    return ctx
 
 
 async def test_port_scan_emits_service_assets_for_open_ports() -> None:
@@ -1875,6 +1881,78 @@ async def test_crawl_honours_zero_depth() -> None:
     assert result.metrics["pages"] == 1
     assert result.metrics["discovered"] == 0
     assert result.metrics["truncated"] == 0.0
+
+
+async def test_screenshots_capture_in_scope_urls() -> None:
+    http = FakeHttp()
+
+    class FakeBrowser:
+        async def screenshot(self, *args: Any, **kwargs: Any) -> bytes:
+            return b"png-data"
+
+        async def close(self) -> None:
+            pass
+
+    ctx = _context(FakeTcp(), http=http, browser=FakeBrowser())
+
+    result = await ActiveScreenshotsModule().run(
+        ctx,
+        ScreenshotConfig(max_urls=1),
+    )
+
+    assert result.status is ModuleStatus.OK
+    assert result.assets[0].kind is AssetKind.DOCUMENT
+    assert "data:image/png;base64," in str(result.assets[0].attributes["data_base64"])
+    assert result.findings[0].evidence["screenshots"][0]["url"] == "https://example.com/"
+
+
+async def test_screenshots_consume_http_url_assets() -> None:
+    class FakeBrowser:
+        def __init__(self) -> None:
+            self.urls: list[str] = []
+
+        async def screenshot(self, url: str, **kwargs: Any) -> bytes:
+            self.urls.append(url)
+            return b"png-data"
+
+        async def close(self) -> None:
+            pass
+
+    browser = FakeBrowser()
+    url_asset = Asset.create(AssetKind.URL, "https://example.com/login")
+    ctx = _context(FakeTcp(), http=FakeHttp(), browser=browser, known_assets=(url_asset,))
+
+    result = await ActiveScreenshotsModule().run(ctx, ScreenshotConfig())
+
+    assert result.status is ModuleStatus.OK
+    assert browser.urls == ["https://example.com/login"]
+    assert result.assets[0].value == "https://example.com/login"
+    assert result.assets[0].attributes["bytes"] == len(b"png-data")
+
+
+async def test_screenshots_skip_when_browser_is_unavailable() -> None:
+    result = await ActiveScreenshotsModule().run(
+        _context(FakeTcp(), http=FakeHttp()),
+        ScreenshotConfig(max_urls=1),
+    )
+
+    assert result.status is ModuleStatus.SKIPPED
+    assert "Playwright" in (result.notes[0] if result.notes else "")
+
+
+def test_screenshot_config_bounds() -> None:
+    with pytest.raises(ValueError, match="max_urls"):
+        ScreenshotConfig(max_urls=0)
+    with pytest.raises(ValueError, match="concurrency"):
+        ScreenshotConfig(concurrency=0)
+    with pytest.raises(ValueError, match="timeout_s"):
+        ScreenshotConfig(timeout_s=0.5)
+    with pytest.raises(ValueError, match="width"):
+        ScreenshotConfig(width=300)
+    with pytest.raises(ValueError, match="height"):
+        ScreenshotConfig(height=200)
+    with pytest.raises(ValueError, match="wait_for_load must be a boolean"):
+        ScreenshotConfig(wait_for_load=cast(bool, "yes"))
 
 
 async def test_crawl_respects_robots_and_seeds_from_sitemaps() -> None:

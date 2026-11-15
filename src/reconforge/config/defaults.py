@@ -34,6 +34,10 @@ ENV_OVERRIDES: dict[str, tuple[tuple[str, ...], type]] = {
     "RECONFORGE_JSON_LOGS": (("logging", "json_logs"), bool),
     "RECONFORGE_TOOLS_ENABLED": (("tools", "enabled"), bool),
     "RECONFORGE_PLUGINS_ENABLED": (("plugins", "enabled"), bool),
+    "RECONFORGE_BROWSER_ENABLED": (("browser", "enabled"), bool),
+    "RECONFORGE_BROWSER_TIMEOUT_S": (("browser", "timeout_s"), float),
+    "RECONFORGE_BROWSER_WIDTH": (("browser", "width"), int),
+    "RECONFORGE_BROWSER_HEIGHT": (("browser", "height"), int),
 }
 
 

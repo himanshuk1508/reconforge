@@ -42,6 +42,7 @@ def test_defaults_are_safe_and_complete() -> None:
     assert config.http.verify_tls is True
     assert config.http.retries == 2
     assert config.plugins.enabled is False
+    assert config.browser.enabled is False
     assert config.providers == {}
     assert config.to_dict()["http"]["verify_tls"] is True
 
@@ -57,6 +58,7 @@ def test_app_config_round_trips_through_mapping() -> None:
             "logging": {"level": "debug", "json_logs": True},
             "tools": {"enabled": False, "timeout_s": 60},
             "plugins": {"enabled": True, "allowlist": ["example.plugin"]},
+            "browser": {"enabled": True, "timeout_s": 4, "width": 800, "height": 600},
             "providers": {"shodan": {"token_env": "SHODAN_TOKEN", "timeout_s": 5}},
         }
     )
@@ -65,6 +67,8 @@ def test_app_config_round_trips_through_mapping() -> None:
     assert config.http.timeout_s == 3.5
     assert config.logging.level == "DEBUG"
     assert config.plugins.allowlist == ("example.plugin",)
+    assert config.browser.enabled is True
+    assert config.browser.width == 800
     assert isinstance(config.providers["shodan"], ProviderConfig)
     assert config.providers["shodan"].token_env == "SHODAN_TOKEN"
     assert AppConfig.from_mapping(config.to_dict()) == config
@@ -87,6 +91,9 @@ def test_app_config_round_trips_through_mapping() -> None:
         {"logging": {"json_logs": 1}},
         {"tools": {"timeout_s": 0}},
         {"plugins": {"allowlist": "not-a-list"}},
+        {"browser": {"timeout_s": 0}},
+        {"browser": {"width": 0}},
+        {"browser": {"enabled": 2}},
         {"providers": {"Bad Name": {}}},
         {"providers": {"shodan": {"token_env": "lower-case"}}},
         {"version": 2},
@@ -146,6 +153,8 @@ def test_env_overrides_are_typed_and_nested() -> None:
             "RECONFORGE_DB_NAME": "custom.db",
             "RECONFORGE_LOG_LEVEL": "debug",
             "RECONFORGE_PLUGINS_ENABLED": "true",
+            "RECONFORGE_BROWSER_ENABLED": "yes",
+            "RECONFORGE_BROWSER_WIDTH": "1024",
             "RECONFORGE_CONFIG": "/ignored/config.yml",
             "RECONFORGE_DATA_DIR": "/ignored/data",
             "RECONFORGE_UNKNOWN": "value",
@@ -160,6 +169,7 @@ def test_env_overrides_are_typed_and_nested() -> None:
         "storage": {"db_name": "custom.db"},
         "logging": {"level": "debug"},
         "plugins": {"enabled": True},
+        "browser": {"enabled": True, "width": 1024},
     }
     assert "RECONFORGE_CONFIG" in PATH_ENV_VARS
     assert "RECONFORGE_DATA_DIR" in PATH_ENV_VARS

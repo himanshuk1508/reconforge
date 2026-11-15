@@ -107,6 +107,7 @@ def test_safe_profile_excludes_dns_brute_force() -> None:
     assert "active.tech" not in safe_slugs
     assert "active.methods" not in safe_slugs
     assert "active.crawl" not in safe_slugs
+    assert "active.screenshots" not in safe_slugs
 
     standard = build_plan(default_registry(), BUILTIN_PROFILES["standard"])
     standard_slugs = [module.slug for module in standard.modules]
@@ -121,12 +122,14 @@ def test_safe_profile_excludes_dns_brute_force() -> None:
     assert "active.headers" in standard_slugs
     assert "active.methods" in standard_slugs
     assert "active.crawl" in standard_slugs
+    assert "active.screenshots" in standard_slugs
     assert standard_slugs.index("active.ports") < standard_slugs.index("active.services")
     assert standard_slugs.index("active.services") < standard_slugs.index("active.http")
     assert standard_slugs.index("active.http") < standard_slugs.index("active.crawl")
     assert standard_slugs.index("active.http") < standard_slugs.index("active.headers")
     assert standard_slugs.index("active.http") < standard_slugs.index("active.methods")
     assert standard_slugs.index("active.http") < standard_slugs.index("active.tech")
+    assert standard_slugs.index("active.http") < standard_slugs.index("active.screenshots")
     assert standard_slugs.index("active.services") < standard_slugs.index("active.tls")
 
 

@@ -277,6 +277,27 @@ class ProviderConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class BrowserConfig:
+    """Optional headless browser settings; disabled by default."""
+
+    enabled: bool = False
+    timeout_s: float = 8.0
+    width: int = 1280
+    height: int = 720
+
+    @classmethod
+    def from_mapping(cls, value: Any, path: str = "browser") -> BrowserConfig:
+        data = _mapping(value, path)
+        _unknown(data, {"enabled", "timeout_s", "width", "height"}, path)
+        return cls(
+            enabled=_get_bool(data, "enabled", False, path),
+            timeout_s=_get_float(data, "timeout_s", 8.0, path, minimum=0.1, maximum=120.0),
+            width=_get_int(data, "width", 1280, path, minimum=1, maximum=4096),
+            height=_get_int(data, "height", 720, path, minimum=1, maximum=4096),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class AppConfig:
     version: int = 1
     profile: str = "safe"
@@ -287,6 +308,7 @@ class AppConfig:
     logging: LoggingConfig = field(default_factory=LoggingConfig)
     tools: ToolsConfig = field(default_factory=ToolsConfig)
     plugins: PluginsConfig = field(default_factory=PluginsConfig)
+    browser: BrowserConfig = field(default_factory=BrowserConfig)
     providers: Mapping[str, ProviderConfig] = field(default_factory=dict)
 
     @classmethod
@@ -304,6 +326,7 @@ class AppConfig:
                 "logging",
                 "tools",
                 "plugins",
+                "browser",
                 "providers",
             },
             path,
@@ -339,6 +362,7 @@ class AppConfig:
             logging=LoggingConfig.from_mapping(data.get("logging"), f"{path}.logging"),
             tools=ToolsConfig.from_mapping(data.get("tools"), f"{path}.tools"),
             plugins=PluginsConfig.from_mapping(data.get("plugins"), f"{path}.plugins"),
+            browser=BrowserConfig.from_mapping(data.get("browser"), f"{path}.browser"),
             providers=providers,
         )
 
@@ -378,6 +402,12 @@ class AppConfig:
             "plugins": {
                 "enabled": self.plugins.enabled,
                 "allowlist": list(self.plugins.allowlist),
+            },
+            "browser": {
+                "enabled": self.browser.enabled,
+                "timeout_s": self.browser.timeout_s,
+                "width": self.browser.width,
+                "height": self.browser.height,
             },
             "providers": {
                 name: {

@@ -84,6 +84,21 @@ class FakeTlsClient:
         )
 
 
+class FakeBrowserClient:
+    """Returns a fixed PNG for every screenshot call and records URLs."""
+
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        self.calls: list[str] = []
+        self.closed = False
+
+    async def screenshot(self, url: str, **kwargs: object) -> bytes:
+        self.calls.append(url)
+        return b"\x89PNG\r\n\x1a\nfake"
+
+    async def close(self) -> None:
+        self.closed = True
+
+
 class FakeHttpClient:
     """Always answers HEAD/GET with a 200 and records the requested URLs."""
 
@@ -730,6 +745,73 @@ def test_scan_crawls_after_http_probe(
         ("GET", "https://example.com:443/"),
         ("GET", "https://example.com/"),
     ]
+
+
+def test_scan_captures_screenshots_after_http_probe(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    env = _create_workspace(tmp_path)
+    env.update(
+        {
+            "RECONFORGE_GLOBAL_RPS": "100",
+            "RECONFORGE_PER_HOST_RPS": "100",
+            "RECONFORGE_BURST": "100",
+        }
+    )
+    tcp = FakeTcpClient({443})
+    tls = FakeTlsClient()
+    http = FakeHttpClient(headers={"content-type": "text/html"})
+    browser = FakeBrowserClient()
+    monkeypatch.setattr(scan_commands, "TcpConnector", lambda: tcp)
+    monkeypatch.setattr(scan_commands, "TlsInspector", lambda: tls)
+    monkeypatch.setattr(scan_commands, "build_scoped_client", lambda *args, **kwargs: http)
+    monkeypatch.setattr(scan_commands, "build_browser", lambda *args, **kwargs: browser)
+    monkeypatch.setattr(
+        scan_commands,
+        "DnsAddressResolver",
+        lambda **kwargs: FakeResolver({"example.com": ["93.184.216.34"]}),
+    )
+    profile = tmp_path / "active-screenshots.yml"
+    profile.write_text(
+        "version: 1\n"
+        "name: active-screenshots\n"
+        "description: Probe the web service, then capture a screenshot.\n"
+        "modules: [active.http, active.ports, active.screenshots, active.services]\n"
+        "options:\n"
+        "  active.ports:\n"
+        "    ports: [443]\n"
+        "    max_hosts: 1\n"
+        "  active.services:\n"
+        "    ports: [443]\n"
+        "    max_hosts: 1\n"
+        "  active.http:\n"
+        "    max_hosts: 1\n"
+        "  active.screenshots:\n"
+        "    max_urls: 1\n"
+        "requires_authorization: true\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        ["--json", "scan", "example.com", "--profile", str(profile), "--authorized"],
+        env=env,
+    )
+
+    assert result.exit_code == 0, result.stdout + result.stderr
+    summary = json.loads(result.stdout)["scan"]
+    assert summary["status"] == "completed"
+    assert [module["module"] for module in summary["modules"]] == [
+        "active.ports",
+        "active.services",
+        "active.http",
+        "active.screenshots",
+    ]
+    assert [module["status"] for module in summary["modules"]] == ["ok", "ok", "ok", "ok"]
+    assert summary["modules"][3]["assets"] == 1
+    assert browser.calls == ["https://example.com/"]
+    assert browser.closed is True
 
 
 def test_scan_analyzes_tls_after_service_identification(

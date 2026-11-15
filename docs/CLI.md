@@ -5,8 +5,8 @@ scanning, bounded subdomain discovery (including opt-in recursion), deterministi
 merge and confidence scoring, scope-checked HTTP alive checks, a bounded TCP
 connect port scanner, conservative service identification, bounded HTTP
 probing, TLS posture analysis, network-free security header analysis, scoped
-technology fingerprinting, scope-limited HTTP method checks, and bounded
-same-scope crawling are available; the remaining active checks, fuzzing, OSINT,
+technology fingerprinting, scope-limited HTTP method checks, bounded same-scope
+crawling, and optional scope-guarded screenshots are available; fuzzing, OSINT,
 reporting, and `workspace export` remain planned.
 
 The entry point is the `reconforge` console script:
@@ -260,6 +260,7 @@ reconforge scan example.com -m active.ports -m active.services -m active.http -m
 reconforge scan example.com -m active.ports -m active.services -m active.http -m active.tech --authorized
 reconforge scan example.com -m active.ports -m active.services -m active.http -m active.methods --authorized
 reconforge scan example.com -m active.ports -m active.services -m active.http -m active.crawl --authorized
+reconforge scan example.com -m active.ports -m active.services -m active.http -m active.screenshots --authorized
 reconforge scan example.com --profile standard --authorized
 reconforge scan --resume scan_abc123
 ```
@@ -268,10 +269,10 @@ reconforge scan --resume scan_abc123
 network-free `subdomain.merge` pass but does not run DNS brute force. Select
 `standard`/`deep` or pass `--module subdomain.bruteforce` to opt in to brute
 force. `subdomain.alive`, `active.ports`, `active.services`, `active.http`,
-`active.tls`, `active.headers`, `active.tech`, `active.methods`, and
-`active.crawl` are active modules, so selecting any of them requires
-`--authorized`; `subdomain.merge` needs no authorization because it performs no
-network work. `active.ports` scans
+`active.tls`, `active.headers`, `active.tech`, `active.methods`,
+`active.crawl`, and `active.screenshots` are active modules, so selecting any of
+them requires `--authorized`; `subdomain.merge` needs no authorization because it
+performs no network work. `active.ports` scans
 the target and earlier in-scope host assets for open TCP ports. `active.services`
 declares `active.ports` as a dependency, consumes its `service` assets, and
 identifies them through a port map, one HTTP `HEAD`, and a TLS handshake; when no
@@ -289,8 +290,12 @@ libraries; setting `fetch_html: false` restricts it to the stored headers.
 allows (`OPTIONS` by default), parses `Allow` headers, and reports advertised
 state-changing methods without sending them. `active.crawl` also depends on
 `active.http`, follows same-scope links within depth and page limits, honours
-`robots.txt`, and seeds from sitemaps. See [ACTIVE.md](ACTIVE.md) for bounds and
-scope behaviour.
+`robots.txt`, and seeds from sitemaps. `active.screenshots` also depends on
+`active.http`, captures in-scope URLs with an optional Playwright browser, and
+emits PNG `document` assets; set `browser.enabled: true` (or
+`RECONFORGE_BROWSER_ENABLED=1`) and install `.[browser]` plus
+`playwright install chromium` to enable it. See [ACTIVE.md](ACTIVE.md) for bounds
+and scope behaviour.
 
 ## Exit codes
 
@@ -310,11 +315,11 @@ with `1` when a check fails; `scan` maps its final status to `0`, `4`, `1`, or
 ## Status
 
 Implemented now: `version`, `doctor`, `config show|validate|paths`,
-`workspace create|list|show|current|use|update|remove`, and `scan` with the
-eleven Phase 3 passive modules plus `subdomain.passive`,
-`subdomain.bruteforce`, `subdomain.merge`, and `subdomain.alive`.
+`workspace create|list|show|current|use|update|remove`, and `scan` with
+twenty-four built-in modules: eleven Phase 3 passive modules, four subdomain
+modules, and nine Phase 5 active modules.
 
-Not implemented yet: standalone subdomain permutation/validation modules, active
-scanning beyond `subdomain.alive` (`active`), `osint`, `fuzz`, `report`, and
+Not implemented yet: standalone subdomain permutation/validation modules,
+well-known-path technology probes, `osint`, `fuzz`, `report`, and
 `workspace export`. The help output intentionally describes only the available
 surface.

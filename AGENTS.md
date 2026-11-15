@@ -193,7 +193,7 @@ A change is done only when all of the following are true:
   allowlisted transport, the `scan` command with run/resume and JSON/text output,
   and their tests. Verified on WSL Ubuntu with Python 3.12.16. `workspace export`
   and POSIX signal wiring are still deferred. Header/HTML technology
-  fingerprinting belongs to Phase 5 and is not implemented yet.
+  fingerprinting shipped in Phase 5 as `active.tech`.
 - **Phase 4 (complete for discovery and validation):** `subdomain.passive`
   aggregates names from crt.sh and the Wayback Machine and validates them through
   DNS; `subdomain.bruteforce` resolves bundled or operator wordlists in
@@ -208,7 +208,7 @@ A change is done only when all of the following are true:
   integration coverage. Verified on WSL Ubuntu with Python 3.12.16. Standalone
   validation/permutation modules and shard-level resumption are **not
   implemented**.
-- **Phase 5 (in progress):** `active.ports` performs bounded TCP connect
+- **Phase 5 (complete):** `active.ports` performs bounded TCP connect
   scanning over the target and in-scope host assets discovered earlier. It
   resolves through the scope guard, pins validated address literals, filters
   configured ports through `allow.ports`, shares the rate limiter, and reports
@@ -237,12 +237,16 @@ A change is done only when all of the following are true:
   `Allow` headers, and reports advertised state-changing methods without sending
   them. `active.crawl` depends on `active.http`, walks same-scope links
   breadth-first within depth and page limits, honours `robots.txt` by default,
-  seeds from sitemaps, and never submits forms. Port scope checks live in
+  seeds from sitemaps, and never submits forms. `active.screenshots` depends on
+  `active.http`, captures in-scope URLs with an optional Playwright browser, and
+  emits PNG `document` assets with base64 data and dimensions; it skips cleanly
+  when the browser extra or binaries are absent. Port scope checks live in
   `ScopeMatcher.check_port()` and `ScopeGuard.require_port()`; TCP probing lives
-  in `net.ports.TcpConnector` and TLS handshake inspection in
-  `net.tls.TlsInspector`. Unit and CLI integration coverage keep the suite
-  offline through fake resolvers and connectors. Verified on WSL Ubuntu with
-  Python 3.12.16. Screenshots are **not implemented**.
+  in `net.ports.TcpConnector`, TLS handshake inspection in
+  `net.tls.TlsInspector`, and the optional browser contract in
+  `net.browser`/`net.browser_impl`. Unit and CLI integration coverage keep the
+  suite offline through fake resolvers, connectors, and browsers. Verified on WSL
+  Ubuntu with Python 3.12.16.
 - No fuzzing, OSINT, reporting, or broader active reconnaissance modules exist
   yet. Do not claim otherwise.
 

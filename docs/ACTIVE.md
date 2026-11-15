@@ -5,9 +5,9 @@ module in this phase requires both a confirmed scope file and the `--authorized`
 CLI flag. Active modules use the shared scope guard and never open a connection
 until the hostname, resolved addresses, and port have passed validation.
 
-Phase 5 is **in progress**. `active.ports`, `active.services`, `active.http`,
-`active.tls`, `active.headers`, `active.tech`, `active.methods`, and
-`active.crawl` are implemented; the rest of the phase remains planned.
+Phase 5 is **complete**. `active.ports`, `active.services`, `active.http`,
+`active.tls`, `active.headers`, `active.tech`, `active.methods`,
+`active.crawl`, and `active.screenshots` are implemented.
 
 | Slug | Name | Target traffic | Status |
 | --- | --- | --- | --- |
@@ -19,7 +19,7 @@ Phase 5 is **in progress**. `active.ports`, `active.services`, `active.http`,
 | `active.crawl` | Web crawler | Bounded same-scope `GET` requests plus robots/sitemap reads | Implemented |
 | `active.tech` | Technology fingerprinting | One scope-checked `GET` per collected URL, or none with `fetch_html: false` | Implemented |
 | `active.methods` | HTTP method checks | One scope-allowed `OPTIONS` request per collected URL | Implemented |
-| `active.screenshots` | Optional Playwright screenshots | Planned | Not implemented |
+| `active.screenshots` | Optional Playwright screenshots | One scope-checked headless page load per collected URL | Implemented |
 
 ---
 
@@ -650,9 +650,88 @@ reconforge scan example.com --profile lab-crawl.yml --authorized
 
 ---
 
+## `active.screenshots`
+
+Optional headless screenshots. The module declares `active.http` as a dependency,
+consumes the in-scope `url` assets it emitted, and asks the scan context's browser
+interface to render each page to PNG. When no URL assets exist it falls back to
+the target and earlier in-scope hosts, trying the scope-allowed schemes in order.
+Every URL is re-checked against the scope matcher with method `GET` before the
+browser is asked to load it.
+
+Screenshots are optional and disabled by default. To use the module:
+
+1. Install the extra: `pip install -e ".[browser]"`.
+2. Install a browser binary: `playwright install chromium`.
+3. Enable the browser in configuration: `browser.enabled: true`, or set
+   `RECONFORGE_BROWSER_ENABLED=1`.
+
+When Playwright is missing, its browser binaries are absent, capture fails, or
+`browser.enabled` is false, the module skips cleanly with a note and an install
+hint instead of failing the scan. No paid service or hosted browser is used.
+
+Each capture emits one `document` asset whose `value` is the page URL and whose
+attributes carry `content_type: image/png`, `width`, `height`, `bytes`, and a
+`data_base64` data URL. Captures larger than 5 MiB are rejected, and at most
+20 MiB of PNG data is retained per run. A single aggregate finding records the
+captured URLs and dimensions.
+
+| Key | Default | Bounds | Meaning |
+| --- | --- | --- | --- |
+| `max_urls` | `10` | 1–100 | In-scope URLs captured per run. |
+| `concurrency` | `2` | 1–10 | Capture coroutines; the browser serializes page operations. |
+| `timeout_s` | `10.0` | 1–60 | Hard navigation timeout per page. |
+| `width` | `1280` | 320–3840 | Viewport width in pixels. |
+| `height` | `720` | 240–2160 | Viewport height in pixels. |
+| `wait_for_load` | `true` | boolean | Wait for `load`; `false` waits only for `DOMContentLoaded`. |
+
+Global browser settings live under `browser`: `enabled` (default `false`),
+`timeout_s` (default `8.0`), `width` (default `1280`), and `height` (default
+`720`). The module's own `width`, `height`, and `timeout_s` control each capture.
+
+### Findings and metrics
+
+| Type | Severity | Condition |
+| --- | --- | --- |
+| `active.screenshots` | Informational | At least one screenshot was captured. |
+
+Metrics are `urls`, `captured`, `failed`, and `errors`. Scope-blocked captures
+become `scope.denied` errors and degrade the result to `partial`; missing browser
+support and ordinary capture failures are counted and noted without failing the
+run.
+
+### Example
+
+```yaml
+version: 1
+name: lab-screenshots
+description: Probe the front page, then capture a screenshot.
+modules: [active.ports, active.services, active.http, active.screenshots]
+options:
+  active.ports:
+    ports: [443]
+    max_hosts: 5
+  active.services:
+    max_hosts: 5
+  active.http:
+    max_hosts: 5
+  active.screenshots:
+    max_urls: 5
+requires_authorization: true
+```
+
+```bash
+RECONFORGE_BROWSER_ENABLED=1 reconforge scan example.com \
+  --profile lab-screenshots.yml --authorized
+```
+
+---
+
 ## Current limitations
 
-- Screenshots are not implemented.
+- Screenshots require the optional Playwright extra and a separately installed
+  browser binary; the module skips rather than bundling a browser. It does not
+  capture full-page images, video, PDFs, or authenticated sessions.
 - `active.crawl` does not execute JavaScript, parse sitemap indexes recursively,
   honour `<meta name="robots">` directives, or normalize query parameters. It
   follows `href` links only and sends no forms or state-changing requests.

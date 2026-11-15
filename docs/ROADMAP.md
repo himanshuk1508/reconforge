@@ -225,36 +225,41 @@ Deliverables:
 - [x] Security header analysis — `active.headers`.
 - [x] Technology fingerprinting from response headers, HTML markers, generator
   tags, and URL extensions — `active.tech`.
-- [ ] Well-known-path technology probes (for example `/wp-login.php`).
-- [ ] Screenshot collection via optional Playwright, scope-guarded, hard timeouts.
-- [ ] Authorization confirmation mandatory for every command in this phase.
+- [ ] Well-known-path technology probes (for example `/wp-login.php`) — deferred
+  beyond Phase 5; no such probe ships yet.
+- [x] Screenshot collection via optional Playwright, scope-guarded, hard timeouts
+  — `active.screenshots`.
+- [x] Authorization confirmation mandatory for every command in this phase.
 
 **Exit criteria:** scope guard proves that out-of-scope redirects and
 hostnames cannot be contacted; scanner is rate-limited and cancellable;
 integration test uses a local fixture server; no exploitation logic exists.
 
-**Status:** in progress. `active.ports` ships with unit and CLI integration
-tests, port-scope checks in the matcher and guard, a fake-connector test double
-that keeps the suite offline, rate-limit and cancellation coverage, and its own
-documentation. `active.services` declares `active.ports` as a dependency, which
-the engine honours by splitting same-category modules into consecutive
-sub-phases; it consumes port-scan assets, falls back to its own bounded scan,
-and records port-map, HTTP `HEAD`, and TLS handshake metadata. `active.http`
-declares `active.services` as a dependency, consumes the web services it
-identified, sends one scope-checked `GET` per web target, and records status,
-title, redirect chain, and response hashes. `active.tls` re-inspects identified
-TLS endpoints and records protocol, cipher, certificate, chain fingerprints,
-expiry state, and issue findings. `active.headers` analyses the curated headers
-that `active.http` stored without contacting the target, reporting missing
-baseline headers, weak values, and version disclosure. `active.tech` depends on
-`active.http`, re-fetches each collected URL once through the scope-checked
-client, and fingerprints servers, frameworks, CMS platforms, and libraries from
-headers, HTML markers, generator tags, and path extensions. `active.methods`
-probes only methods the scope file allows, parses `Allow` headers, and reports
-advertised state-changing methods without sending them. `active.crawl` walks
-same-scope links breadth-first within depth, page, robots, and sitemap limits.
-Well-known-path probes and screenshots remain unimplemented. Verified on WSL
-Ubuntu with Python 3.12.16. See [ACTIVE.md](ACTIVE.md).
+**Status:** complete, verified on WSL Ubuntu with Python 3.12.16. `active.ports`
+ships with unit and CLI integration tests, port-scope checks in the matcher and
+guard, a fake-connector test double that keeps the suite offline, rate-limit and
+cancellation coverage, and its own documentation. `active.services` declares
+`active.ports` as a dependency, which the engine honours by splitting
+same-category modules into consecutive sub-phases; it consumes port-scan assets,
+falls back to its own bounded scan, and records port-map, HTTP `HEAD`, and TLS
+handshake metadata. `active.http` declares `active.services` as a dependency,
+consumes the web services it identified, sends one scope-checked `GET` per web
+target, and records status, title, redirect chain, and response hashes.
+`active.tls` re-inspects identified TLS endpoints and records protocol, cipher,
+certificate, chain fingerprints, expiry state, and issue findings.
+`active.headers` analyses the curated headers that `active.http` stored without
+contacting the target, reporting missing baseline headers, weak values, and
+version disclosure. `active.tech` depends on `active.http`, re-fetches each
+collected URL once through the scope-checked client, and fingerprints servers,
+frameworks, CMS platforms, and libraries from headers, HTML markers, generator
+tags, and path extensions. `active.methods` probes only methods the scope file
+allows, parses `Allow` headers, and reports advertised state-changing methods
+without sending them. `active.crawl` walks same-scope links breadth-first within
+depth, page, robots, and sitemap limits. `active.screenshots` depends on
+`active.http`, captures in-scope URLs through an optional Playwright browser with
+hard timeouts, and emits PNG `document` assets; it skips cleanly when the extra
+or browser binaries are absent. Well-known-path technology probes remain
+deferred. See [ACTIVE.md](ACTIVE.md).
 
 ---
 

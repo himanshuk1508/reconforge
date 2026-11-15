@@ -135,8 +135,8 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the full security model.
 | Passive recon | DNS records, DNSSEC, SPF/DKIM/DMARC, certificate transparency, Wayback, RDAP, reverse DNS, ASN, IP intelligence, public email discovery, technology intelligence | Phase 3 complete |
 | Subdomains | passive aggregation (crt.sh, Wayback), DNS brute force, permutations, recursive enumeration, target and per-parent wildcard detection and filtering, A/AAAA/CNAME validation, deterministic merge and confidence scoring, scope-checked HTTP alive checks | Phase 4 complete |
 | Subdomains, future | standalone permutation/validation modules and shard-level resumption | Backlog |
-| Active recon | bounded TCP connect port scanning, conservative port-map/TLS/HTTP service identification, single-request HTTP probing with titles, curated headers, and response hashes, TLS certificate/protocol/expiry analysis, network-free security header analysis, scoped technology fingerprinting, scope-limited method checks, and a bounded same-scope crawler | Phase 5 in progress |
-| Active recon, future | screenshots | Planned (Phase 5) |
+| Active recon | bounded TCP connect port scanning, conservative port-map/TLS/HTTP service identification, single-request HTTP probing with titles, curated headers, and response hashes, TLS certificate/protocol/expiry analysis, network-free security header analysis, scoped technology fingerprinting, scope-limited method checks, a bounded same-scope crawler, and optional Playwright screenshots | Phase 5 complete |
+| Active recon, future | authenticated sessions, full-page and video capture | Backlog |
 | Fuzzing | directories, files, extensions, backups, parameters, virtual hosts, APIs, Swagger/OpenAPI, GraphQL, JavaScript endpoints, recursive discovery | Planned (Phase 6) |
 | OSINT | GitHub public data, document metadata, domain/email/company intelligence, historical assets, cloud exposure indicators | Planned (Phase 7) |
 | Vulnerability intel | Nuclei integration, CVE lookup, exposure correlation, configuration analysis | Planned (Phase 7) |
@@ -144,9 +144,9 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the full security model.
 | Integrations | Subfinder, Amass, HTTPX, Nmap, Naabu, FFUF, Nuclei | Planned (Phase 9) |
 | Plugins | versioned module manifest, entry-point discovery, explicit trust | Planned (Phase 9) |
 
-The foundation, storage, passive-recon, subdomain, and TCP port-scanning rows
-are implemented. Every other row above remains planned and is not a feature
-claim.
+The foundation, storage, passive-recon, subdomain, active-recon, and TCP
+port-scanning rows are implemented. Every other row above remains planned and is
+not a feature claim.
 
 ---
 
@@ -225,12 +225,16 @@ pip install -e ".[dev]"
 reconforge --help
 ```
 
-Optional extras (planned):
+Optional extras:
 
 ```bash
 pip install -e ".[browser]"   # Playwright-based screenshots
 playwright install chromium
 ```
+
+Screenshots stay disabled until `browser.enabled: true` (or
+`RECONFORGE_BROWSER_ENABLED=1`). Without the extra or browser binaries,
+`active.screenshots` skips cleanly.
 
 ---
 

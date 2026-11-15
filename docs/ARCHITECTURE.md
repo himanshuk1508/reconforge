@@ -502,9 +502,14 @@ per origin, and seeds from declared or default sitemaps. It parses HTML `href`
 links only, never executes JavaScript, and never submits forms. See
 [ACTIVE.md](ACTIVE.md).
 
-Screenshots (Phase 5) use Playwright in a subprocess/worker with the same scope
-guard and a hard navigation timeout. Playwright is an optional extra; absence
-disables the capability cleanly.
+Screenshots (Phase 5) are implemented by `active.screenshots` through the
+`net.browser.Browser` protocol. `net.browser_impl.PlaywrightBrowser` imports
+Playwright lazily, runs one in-process browser context per scan, serializes page
+operations with a lock, applies a hard `asyncio.wait_for` navigation timeout, and
+closes the page, context, browser, and Playwright driver in the scan context's
+finally block. Playwright is an optional extra; absence returns the `NoBrowser`
+sentinel and the module skips cleanly. Captures are bounded to 5 MiB and emitted
+as base64 `document` assets.
 
 ---
 
@@ -835,6 +840,8 @@ reconforge/
 │       │   ├── dns.py            # cached async resolver
 │       │   ├── ports.py          # bounded TCP connect probes (Phase 5)
 │       │   ├── tls.py            # handshake-only TLS inspection (Phase 5)
+│       │   ├── browser.py         # Browser protocol and NoBrowser sentinel (Phase 5)
+│       │   ├── browser_impl.py    # lazy Playwright adapter (Phase 5)
 │       │   ├── ratelimit.py      # token buckets
 │       │   └── useragent.py
 │       ├── models/               # Phase 1
@@ -852,8 +859,8 @@ reconforge/
 │       │   ├── subdomains/       # passive.py, bruteforce.py, merge.py,
 │       │   │                     # alive.py, _shared.py
 │       │   ├── active/           # ports.py, services.py, http.py, tls.py,
-│       │   │                     # headers.py, tech.py, methods.py, crawl.py
-│       │   │                     # (implemented); screenshots.py (planned)
+│       │   │                     # headers.py, tech.py, methods.py, crawl.py,
+│       │   │                     # screenshots.py
 │       │   ├── fuzz/             # discovery.py, backups.py, params.py,
 │       │   │                     # vhost.py, api_schema.py, graphql.py, js_parser.py
 │       │   ├── osint/            # github.py, documents.py, domain_intel.py,
@@ -965,8 +972,8 @@ POSIX process groups. Windows is not a supported target for v1.
    decisions are deterministic and offline.
 2. **HTTP/2** — enable by default for fingerprint fidelity or keep HTTP/1.1 to
    minimize dependencies? Decide in Phase 5.
-3. **Playwright isolation** — in-process browser context per scan or a separate
-   worker process? Decide in Phase 5.
+3. **Playwright isolation** — resolved in Phase 5: one in-process browser context
+   per scan, created lazily, serialized with a lock and closed by the scan context.
 4. **Plugin isolation** — document in-process trust for 1.0, or invest in
    subprocess sandboxing? Decide in Phase 9.
 5. **Report storage** — keep reports only as files, or also archive rendered

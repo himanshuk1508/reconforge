@@ -6,7 +6,8 @@ merge and confidence scoring, scope-checked HTTP alive checks, a bounded TCP
 connect port scanner, conservative service identification, bounded HTTP
 probing, TLS posture analysis, network-free security header analysis, scoped
 technology fingerprinting, scope-limited HTTP method checks, bounded same-scope
-crawling, and optional scope-guarded screenshots are available; fuzzing, OSINT,
+crawling, optional scope-guarded screenshots, and bounded content discovery with
+soft-404 calibration are available; the remaining fuzzing modules, OSINT,
 reporting, and `workspace export` remain planned.
 
 The entry point is the `reconforge` console script:
@@ -196,7 +197,8 @@ If the slug does not exist, the command fails instead of silently falling back.
 Runs a profile inside the selected workspace and persists the results. Passive
 modules are described in [PASSIVE.md](PASSIVE.md); subdomain modules are
 described in [SUBDOMAINS.md](SUBDOMAINS.md); active modules are described in
-[ACTIVE.md](ACTIVE.md).
+[ACTIVE.md](ACTIVE.md); fuzzing and content discovery are described in
+[FUZZ.md](FUZZ.md).
 
 ```text
 reconforge scan TARGET [--profile NAME|PATH] [--module SLUG]... [--authorized]
@@ -261,6 +263,7 @@ reconforge scan example.com -m active.ports -m active.services -m active.http -m
 reconforge scan example.com -m active.ports -m active.services -m active.http -m active.methods --authorized
 reconforge scan example.com -m active.ports -m active.services -m active.http -m active.crawl --authorized
 reconforge scan example.com -m active.ports -m active.services -m active.http -m active.screenshots --authorized
+reconforge scan example.com -m fuzz.discovery --authorized
 reconforge scan example.com --profile standard --authorized
 reconforge scan --resume scan_abc123
 ```
@@ -270,9 +273,9 @@ network-free `subdomain.merge` pass but does not run DNS brute force. Select
 `standard`/`deep` or pass `--module subdomain.bruteforce` to opt in to brute
 force. `subdomain.alive`, `active.ports`, `active.services`, `active.http`,
 `active.tls`, `active.headers`, `active.tech`, `active.methods`,
-`active.crawl`, and `active.screenshots` are active modules, so selecting any of
-them requires `--authorized`; `subdomain.merge` needs no authorization because it
-performs no network work. `active.ports` scans
+`active.crawl`, `active.screenshots`, and `fuzz.discovery` are active modules,
+so selecting any of them requires `--authorized`; `subdomain.merge` needs no
+authorization because it performs no network work. `active.ports` scans
 the target and earlier in-scope host assets for open TCP ports. `active.services`
 declares `active.ports` as a dependency, consumes its `service` assets, and
 identifies them through a port map, one HTTP `HEAD`, and a TLS handshake; when no
@@ -295,7 +298,11 @@ state-changing methods without sending them. `active.crawl` also depends on
 emits PNG `document` assets; set `browser.enabled: true` (or
 `RECONFORGE_BROWSER_ENABLED=1`) and install `.[browser]` plus
 `playwright install chromium` to enable it. See [ACTIVE.md](ACTIVE.md) for bounds
-and scope behaviour.
+and scope behaviour. `fuzz.discovery` seeds from in-scope URL assets (or the
+target root), requests a bounded wordlist of relative paths with `GET`, and
+filters catch-all pages using random baseline responses; it refuses to run when
+the scope file does not allow `GET`. See [FUZZ.md](FUZZ.md) for bounds,
+wordlist format, and soft-404 behaviour.
 
 ## Exit codes
 
@@ -316,10 +323,11 @@ with `1` when a check fails; `scan` maps its final status to `0`, `4`, `1`, or
 
 Implemented now: `version`, `doctor`, `config show|validate|paths`,
 `workspace create|list|show|current|use|update|remove`, and `scan` with
-twenty-four built-in modules: eleven Phase 3 passive modules, four subdomain
-modules, and nine Phase 5 active modules.
+twenty-five built-in modules: eleven Phase 3 passive modules, four subdomain
+modules, nine Phase 5 active modules, and the Phase 6 `fuzz.discovery` module.
 
 Not implemented yet: standalone subdomain permutation/validation modules,
-well-known-path technology probes, `osint`, `fuzz`, `report`, and
-`workspace export`. The help output intentionally describes only the available
-surface.
+well-known-path technology probes, the remaining Phase 6 fuzzing modules
+(backups, parameters, virtual hosts, APIs, GraphQL, JavaScript endpoints,
+recursion), `osint`, `report`, and `workspace export`. The help output
+intentionally describes only the available surface.

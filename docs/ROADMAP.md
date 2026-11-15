@@ -269,20 +269,30 @@ deferred. See [ACTIVE.md](ACTIVE.md).
 
 Deliverables:
 
-- Directory and file discovery with configurable wordlists and extensions.
-- Backup-file discovery with bounded candidate generation.
-- Parameter discovery on existing endpoints (GET-only by default).
-- Virtual host discovery via Host header against authorized IPs.
-- API discovery and Swagger/OpenAPI document detection and parsing.
-- GraphQL endpoint detection and safe introspection (opt-in).
-- JavaScript endpoint extraction (static analysis only).
-- Recursive discovery with depth/page caps.
-- Response comparison: baseline calibration, status/size/word/simhash-style
-  filtering, soft-404 detection, per-host calibration.
+- [x] Directory and file discovery with configurable wordlists and extensions —
+  `fuzz.discovery`.
+- [ ] Backup-file discovery with bounded candidate generation.
+- [ ] Parameter discovery on existing endpoints (GET-only by default).
+- [ ] Virtual host discovery via Host header against authorized IPs.
+- [ ] API discovery and Swagger/OpenAPI document detection and parsing.
+- [ ] GraphQL endpoint detection and safe introspection (opt-in).
+- [ ] JavaScript endpoint extraction (static analysis only).
+- [ ] Recursive discovery with depth/page caps.
+- [x] Response comparison: per-seed baseline calibration, status/size/body
+  fingerprint and token-similarity filtering, and soft-404 detection —
+  `fuzz.discovery`. Simhash-style comparison and per-host caching remain open.
 
 **Exit criteria:** soft-404 handling produces low false positives on a fixture
 server; hard caps prevent runaway recursion; scope checks cover vhost hostnames
 and discovered URLs.
+
+**Status:** in progress, verified on WSL Ubuntu with Python 3.12.16.
+`fuzz.discovery` implements bounded path discovery with a bundled wordlist,
+operator wordlists, extension expansion, random baseline calibration, and
+soft-404 filtering. It emits `url` assets for confirmed hits, requires
+authorization, refuses to run without `GET` in scope, and has unit and CLI
+integration tests. The remaining modules and recursive discovery are not
+implemented. See [FUZZ.md](FUZZ.md).
 
 ---
 

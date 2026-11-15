@@ -12,7 +12,7 @@ ReconForge is free and open source. It requires no paid subscriptions, no cloud
 account, and no proprietary services. Optional integrations with well-known
 reconnaissance tools are supported but never mandatory.
 
-> **Project status: Phase 5 — active reconnaissance (in progress).**
+> **Project status: Phase 6 — fuzzing and content discovery (in progress).**
 > Phase 1 delivered configuration, logging, scope enforcement, the shared
 > HTTP/DNS layer, domain models, and the `version`, `doctor`, and `config`
 > commands. Phase 2 added SQLite storage with migrations, workspaces, profile
@@ -39,8 +39,12 @@ reconnaissance tools are supported but never mandatory.
 > `active.tech` fingerprints servers, frameworks, and libraries from scoped
 > headers and HTML, `active.methods` checks the HTTP methods the scope file
 > allows and reports advertised methods, and `active.crawl` follows same-scope
-> links within depth, page, robots, and sitemap limits. Fuzzing, OSINT, and
-> reporting remain planned; see [docs/ROADMAP.md](docs/ROADMAP.md).
+> links within depth, page, robots, and sitemap limits. Phase 6 begins with
+> `fuzz.discovery`, a bounded, scope-checked directory and file discovery pass
+> with bundled and operator wordlists, extension expansion, and per-seed
+> baseline calibration that filters soft-404 responses. The remaining fuzzing
+> modules, OSINT, and reporting remain planned; see
+> [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What works today
 
@@ -71,6 +75,7 @@ reconforge scan example.com -m active.ports -m active.services -m active.http -m
 reconforge scan example.com -m active.ports -m active.services -m active.http -m active.tech --authorized
 reconforge scan example.com -m active.ports -m active.services -m active.http -m active.methods --authorized
 reconforge scan example.com -m active.ports -m active.services -m active.http -m active.crawl --authorized
+reconforge scan example.com -m fuzz.discovery --authorized
 ```
 
 The CLI exposes environment/configuration inspection, workspace lifecycle, the
@@ -78,14 +83,16 @@ The CLI exposes environment/configuration inspection, workspace lifecycle, the
 deterministic merge and confidence scoring, scope-checked HTTP alive checks, a
 bounded TCP connect port scanner, conservative service identification, bounded
 HTTP probing, TLS posture analysis, network-free security header analysis,
-scoped technology fingerprinting, scope-limited HTTP method checks, and a
-bounded same-scope crawler. Fuzzing, OSINT, reporting, and `workspace export`
-remain planned. See [docs/PASSIVE.md](docs/PASSIVE.md) for the passive modules,
+scoped technology fingerprinting, scope-limited HTTP method checks, a bounded
+same-scope crawler, and bounded content discovery with soft-404 calibration.
+The remaining fuzzing modules, OSINT, reporting, and `workspace export` remain
+planned. See [docs/PASSIVE.md](docs/PASSIVE.md) for the passive modules,
 [docs/SUBDOMAINS.md](docs/SUBDOMAINS.md) for subdomain discovery, wildcard
-filtering, permutations, recursion, merge, and alive checks, and
+filtering, permutations, recursion, merge, and alive checks,
 [docs/ACTIVE.md](docs/ACTIVE.md) for active reconnaissance, port scanning,
 service identification, HTTP probing, TLS analysis, header analysis, technology
-fingerprinting, method checks, and crawling.
+fingerprinting, method checks, and crawling, and [docs/FUZZ.md](docs/FUZZ.md)
+for content discovery, wordlists, and soft-404 handling.
 
 ---
 
@@ -137,16 +144,16 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the full security model.
 | Subdomains, future | standalone permutation/validation modules and shard-level resumption | Backlog |
 | Active recon | bounded TCP connect port scanning, conservative port-map/TLS/HTTP service identification, single-request HTTP probing with titles, curated headers, and response hashes, TLS certificate/protocol/expiry analysis, network-free security header analysis, scoped technology fingerprinting, scope-limited method checks, a bounded same-scope crawler, and optional Playwright screenshots | Phase 5 complete |
 | Active recon, future | authenticated sessions, full-page and video capture | Backlog |
-| Fuzzing | directories, files, extensions, backups, parameters, virtual hosts, APIs, Swagger/OpenAPI, GraphQL, JavaScript endpoints, recursive discovery | Planned (Phase 6) |
+| Fuzzing | directory and file discovery with wordlists, extensions, and soft-404 calibration; backups, parameters, virtual hosts, APIs, Swagger/OpenAPI, GraphQL, JavaScript endpoints, recursive discovery | In progress (Phase 6) |
 | OSINT | GitHub public data, document metadata, domain/email/company intelligence, historical assets, cloud exposure indicators | Planned (Phase 7) |
 | Vulnerability intel | Nuclei integration, CVE lookup, exposure correlation, configuration analysis | Planned (Phase 7) |
 | Reporting | JSON, Markdown, HTML, CSV; scan comparison | Planned (Phase 8) |
 | Integrations | Subfinder, Amass, HTTPX, Nmap, Naabu, FFUF, Nuclei | Planned (Phase 9) |
 | Plugins | versioned module manifest, entry-point discovery, explicit trust | Planned (Phase 9) |
 
-The foundation, storage, passive-recon, subdomain, active-recon, and TCP
-port-scanning rows are implemented. Every other row above remains planned and is
-not a feature claim.
+The foundation, storage, passive-recon, subdomain, active-recon,
+TCP port-scanning, and the `fuzz.discovery` rows are implemented. Every other
+row above remains planned and is not a feature claim.
 
 ---
 
@@ -248,6 +255,7 @@ Screenshots stay disabled until `browser.enabled: true` (or
 | [docs/WORKSPACES.md](docs/WORKSPACES.md) | Workspace lifecycle, files, selection, and scope updates |
 | [docs/PASSIVE.md](docs/PASSIVE.md) | Passive modules, provider behavior, data sources, and quotas |
 | [docs/SUBDOMAINS.md](docs/SUBDOMAINS.md) | Subdomain aggregation, brute force, wildcard filtering, and limits |
+| [docs/FUZZ.md](docs/FUZZ.md) | Content discovery, wordlists, and soft-404 calibration |
 | [docs/STORAGE.md](docs/STORAGE.md) | SQLite schema, migrations, deduplication, checkpoints, audit |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Phased delivery plan and exit criteria |
 | [docs/SECURITY.md](docs/SECURITY.md) | Threat model, scope enforcement, reporting policy |

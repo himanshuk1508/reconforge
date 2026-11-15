@@ -511,6 +511,17 @@ finally block. Playwright is an optional extra; absence returns the `NoBrowser`
 sentinel and the module skips cleanly. Captures are bounded to 5 MiB and emitted
 as base64 `document` assets.
 
+Content discovery (Phase 6) is implemented by `fuzz.discovery`. It derives seed
+directories from in-scope `url` assets (or falls back to the target root), sends
+`baseline_samples` requests for random paths per seed, and profiles status,
+content-type family, length, body digest, and body tokens. Candidate requests are
+`GET` only, bounded by candidate and concurrency caps, and checked by the matcher
+before the request and by the shared client on every redirect hop. A candidate
+that repeats a baseline's status and body within the length tolerance, or whose
+token-set Jaccard similarity meets the threshold, is counted as a soft-404 rather
+than reported. Confirmed hits become `url` assets with response metadata. See
+[FUZZ.md](FUZZ.md).
+
 ---
 
 ## 10. Concurrency, cancellation, resumption
@@ -861,8 +872,9 @@ reconforge/
 │       │   ├── active/           # ports.py, services.py, http.py, tls.py,
 │       │   │                     # headers.py, tech.py, methods.py, crawl.py,
 │       │   │                     # screenshots.py
-│       │   ├── fuzz/             # discovery.py, backups.py, params.py,
-│       │   │                     # vhost.py, api_schema.py, graphql.py, js_parser.py
+│       │   ├── fuzz/             # discovery.py, _shared.py (Phase 6);
+│       │   │                     # backups.py, params.py, vhost.py,
+│       │   │                     # api_schema.py, graphql.py, js_parser.py planned
 │       │   ├── osint/            # github.py, documents.py, domain_intel.py,
 │       │   │                     # email.py, company.py, cloud_exposure.py
 │       │   └── vuln/             # nuclei.py, cve_lookup.py, correlation.py
@@ -893,7 +905,7 @@ reconforge/
 │       │   ├── manifest.py
 │       │   └── trust.py
 │       ├── data/                 # static data (e.g. curated wordlists index)
-│       └── wordlists/            # small built-in lists, resource-loaded
+│       └── wordlists/            # built-in subdomains.txt and paths.txt, resource-loaded
 └── tests/
     ├── support.py                # deterministic fakes and builders
     ├── test_*.py                 # unit and workflow tests (flat layout)

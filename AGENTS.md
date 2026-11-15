@@ -247,8 +247,19 @@ A change is done only when all of the following are true:
   `net.browser`/`net.browser_impl`. Unit and CLI integration coverage keep the
   suite offline through fake resolvers, connectors, and browsers. Verified on WSL
   Ubuntu with Python 3.12.16.
-- No fuzzing, OSINT, reporting, or broader active reconnaissance modules exist
-  yet. Do not claim otherwise.
+- **Phase 6 (in progress):** `fuzz.discovery` performs bounded directory and file
+  discovery over in-scope web seeds, with a bundled path wordlist, operator
+  wordlists, extension expansion, per-seed random baseline calibration, and
+  soft-404 filtering based on status, content type, length tolerance, body
+  digest, and token-set similarity. It seeds from `active.http` URL assets and
+  falls back to the target root, requires authorization, refuses to run when the
+  scope file does not allow `GET`, and emits `url` assets for confirmed hits.
+  Unit and CLI integration coverage keeps the suite offline through a fake HTTP
+  client. Verified on WSL Ubuntu with Python 3.12.16. Backup-file, parameter,
+  virtual-host, API, GraphQL, JavaScript-endpoint, and recursive discovery
+  modules are **not implemented**.
+- The remaining fuzzing modules, OSINT, reporting, and broader active
+  reconnaissance modules do not exist yet. Do not claim otherwise.
 
 See `docs/ROADMAP.md` for the full sequence and `docs/ARCHITECTURE.md` for the
 design the implementation must follow.

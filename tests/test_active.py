@@ -28,6 +28,8 @@ from reconforge.modules.active.tech import ActiveTechModule, TechFingerprintConf
 from reconforge.modules.active.tls import ActiveTlsModule, TlsAnalysisConfig
 from reconforge.net import ports as net_ports
 from reconforge.net import tls as tls_module
+from reconforge.net.browser import NoBrowser
+from reconforge.net.browser_impl import build_browser
 from reconforge.net.client import HttpResult, ScopedHttpClient
 from reconforge.net.ports import TcpConnector, TcpProbe, TcpState
 from reconforge.net.ratelimit import HostRateLimiter
@@ -1938,6 +1940,10 @@ async def test_screenshots_skip_when_browser_is_unavailable() -> None:
 
     assert result.status is ModuleStatus.SKIPPED
     assert "Playwright" in (result.notes[0] if result.notes else "")
+
+
+def test_build_browser_disabled_returns_noop() -> None:
+    assert isinstance(build_browser(enabled=False), NoBrowser)
 
 
 def test_screenshot_config_bounds() -> None:

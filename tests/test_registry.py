@@ -153,6 +153,7 @@ def test_default_registry_contains_every_builtin_module() -> None:
         "active.services",
         "active.tech",
         "active.tls",
+        "fuzz.discovery",
         "passive.asn",
         "passive.ct",
         "passive.dns",
@@ -175,6 +176,7 @@ def test_default_registry_contains_every_builtin_module() -> None:
             ModuleCategory.PASSIVE,
             ModuleCategory.SUBDOMAIN,
             ModuleCategory.ACTIVE,
+            ModuleCategory.FUZZ,
         }
         expected_authorization = module.slug in {
             "active.crawl",
@@ -186,6 +188,7 @@ def test_default_registry_contains_every_builtin_module() -> None:
             "active.services",
             "active.tech",
             "active.tls",
+            "fuzz.discovery",
             "subdomain.alive",
         }
         assert module.requires_authorization is expected_authorization

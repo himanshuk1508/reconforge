@@ -126,6 +126,33 @@ class FakeHttpClient:
         return None
 
 
+class RouteAwareHttpClient:
+    """Returns configured responses per URL and records every request."""
+
+    def __init__(
+        self,
+        routes: dict[str, tuple[int, bytes]],
+        *,
+        default: tuple[int, bytes] = (404, b""),
+    ) -> None:
+        self.routes = routes
+        self.default = default
+        self.calls: list[tuple[str, str]] = []
+
+    async def request(self, method: str, url: str, **kwargs: object) -> HttpResult:
+        self.calls.append((method, url))
+        status_code, content = self.routes.get(url, self.default)
+        return HttpResult(
+            url=url,
+            status_code=status_code,
+            headers={"content-type": "text/html"},
+            content=content,
+        )
+
+    async def aclose(self) -> None:
+        return None
+
+
 @pytest.fixture
 def fake_dns(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(scan_commands, "DnsRecordClient", FakeDnsRecordClient)
@@ -745,6 +772,64 @@ def test_scan_crawls_after_http_probe(
         ("GET", "https://example.com:443/"),
         ("GET", "https://example.com/"),
     ]
+
+
+def test_scan_fuzzes_paths_after_http_probe(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    env = _create_workspace(tmp_path)
+    env.update(
+        {
+            "RECONFORGE_GLOBAL_RPS": "100",
+            "RECONFORGE_PER_HOST_RPS": "100",
+            "RECONFORGE_BURST": "100",
+        }
+    )
+    http = RouteAwareHttpClient(
+        {"https://example.com/admin": (200, b"<h1>Admin console</h1>")},
+        default=(404, b"<h1>Not found</h1>"),
+    )
+    monkeypatch.setattr(scan_commands, "build_scoped_client", lambda *args, **kwargs: http)
+    monkeypatch.setattr(
+        scan_commands,
+        "DnsAddressResolver",
+        lambda **kwargs: FakeResolver({"example.com": ["93.184.216.34"]}),
+    )
+    words = tmp_path / "paths.txt"
+    words.write_text("admin\nlogin\n", encoding="utf-8")
+    profile = tmp_path / "fuzz-discovery.yml"
+    profile.write_text(
+        "version: 1\n"
+        "name: fuzz-discovery\n"
+        "description: Probe a tiny path wordlist.\n"
+        "modules: [fuzz.discovery]\n"
+        "options:\n"
+        "  fuzz.discovery:\n"
+        f"    wordlist: {json.dumps(str(words))}\n"
+        "    include_bundled: false\n"
+        "    max_candidates: 2\n"
+        "    max_seeds: 1\n"
+        "    baseline_samples: 2\n"
+        "    concurrency: 1\n"
+        "requires_authorization: true\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        ["--json", "scan", "example.com", "--profile", str(profile), "--authorized"],
+        env=env,
+    )
+
+    assert result.exit_code == 0, result.stdout + result.stderr
+    summary = json.loads(result.stdout)["scan"]
+    assert summary["status"] == "completed"
+    assert [module["module"] for module in summary["modules"]] == ["fuzz.discovery"]
+    assert [module["status"] for module in summary["modules"]] == ["ok"]
+    assert summary["modules"][0]["assets"] == 1
+    assert ("GET", "https://example.com/admin") in http.calls
+    assert sum(1 for call in http.calls if "reconforge-baseline-" in call[1]) == 2
 
 
 def test_scan_captures_screenshots_after_http_probe(

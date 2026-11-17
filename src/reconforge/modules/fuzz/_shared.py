@@ -14,6 +14,7 @@ import hashlib
 import importlib.resources
 import re
 import secrets
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
@@ -35,6 +36,7 @@ _HIT_PREFIX_BYTES = 512
 _PATH_RE = re.compile(r"^[a-z0-9._~!$&'()*+,;=:@/-]+$", re.IGNORECASE)
 _EXTENSION_RE = re.compile(r"^[a-z0-9]{1,15}$")
 _SUFFIX_RE = re.compile(r"^[a-z0-9._~-]{1,16}$")
+_PARAMETER_RE = re.compile(r"^[A-Za-z0-9_.\-\[\]]{1,64}$")
 _TOKEN_RE = re.compile(r"[a-z0-9]{2,}")
 _ENV_RE = re.compile(r"(?m)^\s*[A-Z][A-Z0-9_]{2,}\s*=")
 
@@ -97,6 +99,15 @@ def normalize_path(value: str) -> str | None:
         return None
     segments = text.split("/")
     if any(segment in {"", ".", ".."} for segment in segments):
+        return None
+    return text
+
+
+def normalize_parameter(value: str) -> str | None:
+    """Return a safe parameter name, or ``None`` when the entry is unusable."""
+
+    text = value.split("#", 1)[0].strip()
+    if not text or not _PARAMETER_RE.match(text):
         return None
     return text
 
@@ -182,6 +193,7 @@ async def load_path_wordlist(
         include_bundled=include_bundled,
         path=path,
         limit=limit,
+        normalizer=normalize_path,
     )
 
 
@@ -199,6 +211,25 @@ async def load_backup_wordlist(
         include_bundled=include_bundled,
         path=path,
         limit=limit,
+        normalizer=normalize_path,
+    )
+
+
+async def load_parameter_wordlist(
+    *,
+    include_bundled: bool,
+    path: str | None,
+    limit: int,
+) -> tuple[str, ...]:
+    """Load bundled and optional operator parameter names, deduplicated in order."""
+
+    return await _load_wordlist(
+        resource_name="params.txt",
+        resource_label="parameter",
+        include_bundled=include_bundled,
+        path=path,
+        limit=limit,
+        normalizer=normalize_parameter,
     )
 
 
@@ -209,6 +240,7 @@ async def _load_wordlist(
     include_bundled: bool,
     path: str | None,
     limit: int,
+    normalizer: Callable[[str], str | None],
 ) -> tuple[str, ...]:
     if limit < 1:
         raise ValueError("limit must be positive")
@@ -241,7 +273,7 @@ async def _load_wordlist(
     words: list[str] = []
     seen: set[str] = set()
     for line in lines:
-        entry = normalize_path(line)
+        entry = normalizer(line)
         if entry is None or entry in seen:
             continue
         words.append(entry)
@@ -582,8 +614,10 @@ __all__ = [
     "is_soft_response",
     "join_candidate",
     "load_backup_wordlist",
+    "load_parameter_wordlist",
     "load_path_wordlist",
     "normalize_extensions",
+    "normalize_parameter",
     "normalize_path",
     "normalize_suffixes",
     "probe_targets",

@@ -887,6 +887,61 @@ def test_scan_discovers_backup_files(tmp_path: Path, monkeypatch: pytest.MonkeyP
     assert sum(1 for call in http.calls if "reconforge-baseline-" in call[1]) == 2
 
 
+def test_scan_discovers_query_parameters(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    env = _create_workspace(tmp_path)
+    env.update(
+        {
+            "RECONFORGE_GLOBAL_RPS": "100",
+            "RECONFORGE_PER_HOST_RPS": "100",
+            "RECONFORGE_BURST": "100",
+        }
+    )
+    http = RouteAwareHttpClient(
+        {"https://example.com/?q=reconforge": (200, b"<h1>Results for reconforge</h1>")},
+        default=(200, b"<h1>Search page</h1>"),
+    )
+    monkeypatch.setattr(scan_commands, "build_scoped_client", lambda *args, **kwargs: http)
+    monkeypatch.setattr(
+        scan_commands,
+        "DnsAddressResolver",
+        lambda **kwargs: FakeResolver({"example.com": ["93.184.216.34"]}),
+    )
+    words = tmp_path / "params.txt"
+    words.write_text("q\n", encoding="utf-8")
+    profile = tmp_path / "fuzz-params.yml"
+    profile.write_text(
+        "version: 1\n"
+        "name: fuzz-params\n"
+        "description: Probe one parameter name.\n"
+        "modules: [fuzz.params]\n"
+        "options:\n"
+        "  fuzz.params:\n"
+        f"    wordlist: {json.dumps(str(words))}\n"
+        "    include_bundled: false\n"
+        "    max_endpoints: 1\n"
+        "    max_params: 1\n"
+        "    baseline_samples: 2\n"
+        "    concurrency: 1\n"
+        "requires_authorization: true\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        ["--json", "scan", "example.com", "--profile", str(profile), "--authorized"],
+        env=env,
+    )
+
+    assert result.exit_code == 0, result.stdout + result.stderr
+    summary = json.loads(result.stdout)["scan"]
+    assert summary["status"] == "completed"
+    assert [module["module"] for module in summary["modules"]] == ["fuzz.params"]
+    assert [module["status"] for module in summary["modules"]] == ["ok"]
+    assert summary["modules"][0]["assets"] == 1
+    assert ("GET", "https://example.com/?q=reconforge") in http.calls
+    assert sum(1 for call in http.calls if "reconforge-" in call[1]) == 1
+
+
 def test_scan_captures_screenshots_after_http_probe(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

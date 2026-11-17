@@ -10,31 +10,26 @@ being reported as discoveries.
 
 from __future__ import annotations
 
-import asyncio
-import secrets
 from dataclasses import dataclass
 
 from reconforge.core.context import ExecutionContext
-from reconforge.core.errors import ReconForgeError, ScopeViolation, ValidationError
+from reconforge.core.errors import ValidationError
 from reconforge.core.time import utc_now
 from reconforge.models.assets import Asset
 from reconforge.models.enums import AssetKind, Confidence, ModuleCategory, Severity
 from reconforge.models.findings import Finding
-from reconforge.models.results import ModuleError, ModuleResult
+from reconforge.models.results import ModuleResult
 from reconforge.modules.base import BaseModule
 from reconforge.modules.fuzz._shared import (
-    ResponseProfile,
+    ProbeHit,
     expand_candidates,
     fallback_seed_directories,
-    is_interesting_status,
-    is_soft_response,
-    join_candidate,
     load_path_wordlist,
     normalize_extensions,
-    profile_response,
+    probe_targets,
     seed_directories,
 )
-from reconforge.modules.passive._shared import build_result, module_error, require_target
+from reconforge.modules.passive._shared import build_result, require_target
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,19 +69,6 @@ class DiscoveryConfig:
             raise ValueError("max_redirects must be between 0 and 5")
         if not 4096 <= self.max_body_bytes <= 1024 * 1024:
             raise ValueError("max_body_bytes must be between 4096 and 1048576")
-
-
-@dataclass(frozen=True, slots=True)
-class _Hit:
-    url: str
-    seed: str
-    status_code: int
-    content_type: str
-    length: int
-    digest: str
-    final_url: str
-    redirects: tuple[str, ...]
-    elapsed_ms: float
 
 
 class FuzzDiscoveryModule(BaseModule[DiscoveryConfig]):
@@ -148,43 +130,20 @@ class FuzzDiscoveryModule(BaseModule[DiscoveryConfig]):
         else:
             notes = ["fuzzing directories derived from active.http URL assets"]
 
-        ctx.check_cancelled()
-        errors: list[ModuleError] = []
-        baseline_requests = 0
-        baseline_failures = 0
-        skipped_seeds = 0
-        baselines: dict[str, tuple[ResponseProfile, ...]] = {}
+        outcome = await probe_targets(
+            ctx,
+            module=self.slug,
+            seeds=seeds,
+            targets=tuple((seed, path) for seed in seeds for path in candidates),
+            concurrency=config.concurrency,
+            baseline_samples=config.baseline_samples,
+            similarity_threshold=config.similarity_threshold,
+            max_redirects=config.max_redirects,
+            max_body_bytes=config.max_body_bytes,
+        )
 
-        async def build_baseline(seed: str) -> tuple[ResponseProfile, ...] | None:
-            nonlocal baseline_requests, baseline_failures
-            label = secrets.token_hex(6)
-            profiles: list[ResponseProfile] = []
-            for index in range(config.baseline_samples):
-                ctx.check_cancelled()
-                url = join_candidate(seed, f"reconforge-baseline-{label}-{index}")
-                baseline_requests += 1
-                try:
-                    result = await ctx.http.request("GET", url, max_redirects=0)
-                except ScopeViolation as exc:
-                    errors.append(module_error(self.slug, exc))
-                    return None
-                except ReconForgeError:
-                    baseline_failures += 1
-                    continue
-                profiles.append(profile_response(result, config.max_body_bytes))
-            return tuple(profiles) or None
-
-        baseline_outcomes = await asyncio.gather(*(build_baseline(seed) for seed in seeds))
-        usable_seeds: list[str] = []
-        for seed, profiles in zip(seeds, baseline_outcomes, strict=True):
-            if profiles is None:
-                skipped_seeds += 1
-                continue
-            baselines[seed] = profiles
-            usable_seeds.append(seed)
-
-        if not usable_seeds:
-            if errors:
+        if not outcome.usable_seeds:
+            if outcome.errors:
                 return build_result(
                     module=self.slug,
                     category=self.category,
@@ -193,11 +152,11 @@ class FuzzDiscoveryModule(BaseModule[DiscoveryConfig]):
                     finished_at=utc_now(),
                     assets=[],
                     findings=[],
-                    errors=errors,
+                    errors=list(outcome.errors),
                     metrics={
                         "seeds": len(seeds),
-                        "baseline_requests": baseline_requests,
-                        "baseline_failures": baseline_failures,
+                        "baseline_requests": outcome.baseline_requests,
+                        "baseline_failures": outcome.baseline_failures,
                         "candidates": len(candidates),
                     },
                     notes=("no seed produced a baseline response",),
@@ -213,84 +172,34 @@ class FuzzDiscoveryModule(BaseModule[DiscoveryConfig]):
                 ),
             )
 
-        semaphore = asyncio.Semaphore(config.concurrency)
-        requests = 0
-        soft_404 = 0
-        not_found = 0
-        failed = 0
-
-        async def probe(seed: str, path: str) -> _Hit | None:
-            nonlocal requests, soft_404, not_found, failed
-            async with semaphore:
-                ctx.check_cancelled()
-                url = join_candidate(seed, path)
-                if not ctx.scope.matcher.check_url(url, "GET").allowed:
-                    errors.append(
-                        module_error(
-                            self.slug,
-                            ScopeViolation(f"{url} is not in scope for discovery", target=url),
-                        )
-                    )
-                    return None
-                requests += 1
-                try:
-                    result = await ctx.http.request("GET", url, max_redirects=config.max_redirects)
-                except ScopeViolation as exc:
-                    errors.append(module_error(self.slug, exc))
-                    return None
-                except ReconForgeError as exc:
-                    ctx.logger.debug("discovery request failed for %s: %s", url, exc)
-                    failed += 1
-                    return None
-
-                profile = profile_response(result, config.max_body_bytes)
-                if not is_interesting_status(result.status_code):
-                    not_found += 1
-                    return None
-                if is_soft_response(profile, baselines[seed], config.similarity_threshold):
-                    soft_404 += 1
-                    return None
-                return _Hit(
-                    url=url,
-                    seed=seed,
-                    status_code=result.status_code,
-                    content_type=profile.content_type,
-                    length=profile.length,
-                    digest=profile.digest,
-                    final_url=result.url,
-                    redirects=result.redirects,
-                    elapsed_ms=result.elapsed_ms,
-                )
-
-        outcomes = await asyncio.gather(
-            *(probe(seed, path) for seed in usable_seeds for path in candidates)
-        )
-        hits = [hit for hit in outcomes if hit is not None]
-
         assets: dict[str, Asset] = {}
-        for hit in hits:
+        for hit in outcome.hits:
             asset = _hit_asset(hit)
             if asset is not None:
                 assets[asset.dedupe_key] = asset
 
-        if soft_404:
-            notes.append(f"{soft_404} candidate(s) matched the calibrated soft-404 baseline")
-        if not_found:
-            notes.append(f"{not_found} candidate(s) returned a non-interesting status")
-        if failed:
-            notes.append(f"{failed} candidate request(s) failed before a response")
-        if baseline_failures:
-            notes.append(f"{baseline_failures} baseline request(s) failed")
-        if skipped_seeds:
-            notes.append(f"{skipped_seeds} seed(s) were skipped because no baseline was available")
-        if errors:
+        if outcome.soft_404:
+            notes.append(
+                f"{outcome.soft_404} candidate(s) matched the calibrated soft-404 baseline"
+            )
+        if outcome.not_found:
+            notes.append(f"{outcome.not_found} candidate(s) returned a non-interesting status")
+        if outcome.failed:
+            notes.append(f"{outcome.failed} candidate request(s) failed before a response")
+        if outcome.baseline_failures:
+            notes.append(f"{outcome.baseline_failures} baseline request(s) failed")
+        if outcome.skipped_seeds:
+            notes.append(
+                f"{outcome.skipped_seeds} seed(s) were skipped because no baseline was available"
+            )
+        if outcome.errors:
             notes.append("one or more requests were blocked by scope")
         if truncated:
             notes.append("candidate generation stopped at the configured limit")
 
         findings: list[Finding] = []
-        if hits:
-            findings.append(_summary_finding(target, hits, usable_seeds))
+        if outcome.hits:
+            findings.append(_summary_finding(target, outcome.hits, list(outcome.usable_seeds)))
 
         return build_result(
             module=self.slug,
@@ -300,24 +209,24 @@ class FuzzDiscoveryModule(BaseModule[DiscoveryConfig]):
             finished_at=utc_now(),
             assets=list(assets.values()),
             findings=findings,
-            errors=errors,
+            errors=list(outcome.errors),
             metrics={
-                "seeds": len(usable_seeds),
-                "baseline_requests": baseline_requests,
+                "seeds": len(outcome.usable_seeds),
+                "baseline_requests": outcome.baseline_requests,
                 "candidates": len(candidates),
-                "requests": requests,
-                "discovered": len(hits),
-                "soft_404": soft_404,
-                "not_found": not_found,
-                "failed": failed,
-                "errors": len(errors),
+                "requests": outcome.requests,
+                "discovered": len(outcome.hits),
+                "soft_404": outcome.soft_404,
+                "not_found": outcome.not_found,
+                "failed": outcome.failed,
+                "errors": len(outcome.errors),
                 "truncated": float(truncated),
             },
             notes=tuple(notes),
         )
 
 
-def _hit_asset(hit: _Hit) -> Asset | None:
+def _hit_asset(hit: ProbeHit) -> Asset | None:
     try:
         return Asset.create(
             AssetKind.URL,
@@ -339,7 +248,7 @@ def _hit_asset(hit: _Hit) -> Asset | None:
         return None
 
 
-def _summary_finding(target: str, hits: list[_Hit], seeds: list[str]) -> Finding:
+def _summary_finding(target: str, hits: tuple[ProbeHit, ...], seeds: list[str]) -> Finding:
     ordered = sorted(hits, key=lambda item: item.url)
     return Finding(
         module="fuzz.discovery",

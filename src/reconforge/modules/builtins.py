@@ -18,6 +18,7 @@ from reconforge.modules.active.services import ActiveServicesModule
 from reconforge.modules.active.tech import ActiveTechModule
 from reconforge.modules.active.tls import ActiveTlsModule
 from reconforge.modules.base import BaseModule
+from reconforge.modules.fuzz.backups import FuzzBackupsModule
 from reconforge.modules.fuzz.discovery import FuzzDiscoveryModule
 from reconforge.modules.passive.asn import AsnLookupModule
 from reconforge.modules.passive.certificates import CertificateTransparencyModule
@@ -50,6 +51,7 @@ BUILTIN_MODULES: tuple[type[BaseModule[Any]], ...] = (
     DnsRecordsModule,
     DnssecModule,
     EmailDiscoveryModule,
+    FuzzBackupsModule,
     FuzzDiscoveryModule,
     IpIntelModule,
     MailPostureModule,

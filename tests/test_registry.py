@@ -153,6 +153,7 @@ def test_default_registry_contains_every_builtin_module() -> None:
         "active.services",
         "active.tech",
         "active.tls",
+        "fuzz.backups",
         "fuzz.discovery",
         "passive.asn",
         "passive.ct",
@@ -188,6 +189,7 @@ def test_default_registry_contains_every_builtin_module() -> None:
             "active.services",
             "active.tech",
             "active.tls",
+            "fuzz.backups",
             "fuzz.discovery",
             "subdomain.alive",
         }

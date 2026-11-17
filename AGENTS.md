@@ -260,7 +260,12 @@ A change is done only when all of the following are true:
   common archive, database, and configuration names under the origin and each
   source directory, applies the same baseline calibration, classifies hit
   content from a bounded prefix, and emits `url` assets plus a medium-severity
-  finding. Parameter, virtual-host, API, GraphQL, JavaScript-endpoint, and
+  finding. `fuzz.params` probes bounded query parameter names on in-scope URL
+  assets (or the target root) with a fixed sentinel value, requires a stable
+  baseline, sends one random control parameter, and reports only responses that
+  differ from both the baseline and the control while skipping parameters already
+  present on the endpoint. It emits `GET <url>` `endpoint` assets and an
+  info-severity finding. Virtual-host, API, GraphQL, JavaScript-endpoint, and
   recursive discovery modules are **not implemented**.
 - The remaining fuzzing modules, OSINT, reporting, and broader active
   reconnaissance modules do not exist yet. Do not claim otherwise.

@@ -45,8 +45,10 @@ reconnaissance tools are supported but never mandatory.
 > baseline calibration that filters soft-404 responses. `fuzz.backups` derives
 > bounded sibling and common backup names from in-scope URLs, uses the same
 > calibration, and classifies likely archive, database, source, and
-> configuration content. The remaining fuzzing modules, OSINT, and reporting
-> remain planned; see [docs/ROADMAP.md](docs/ROADMAP.md).
+> configuration content. `fuzz.params` probes bounded query parameter names on
+> in-scope endpoints and reports only responses that differ from both a stable
+> baseline and a random control. The remaining fuzzing modules, OSINT, and
+> reporting remain planned; see [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What works today
 
@@ -79,6 +81,7 @@ reconforge scan example.com -m active.ports -m active.services -m active.http -m
 reconforge scan example.com -m active.ports -m active.services -m active.http -m active.crawl --authorized
 reconforge scan example.com -m fuzz.discovery --authorized
 reconforge scan example.com -m fuzz.backups --authorized
+reconforge scan example.com -m fuzz.params --authorized
 ```
 
 The CLI exposes environment/configuration inspection, workspace lifecycle, the
@@ -87,9 +90,10 @@ deterministic merge and confidence scoring, scope-checked HTTP alive checks, a
 bounded TCP connect port scanner, conservative service identification, bounded
 HTTP probing, TLS posture analysis, network-free security header analysis,
 scoped technology fingerprinting, scope-limited HTTP method checks, a bounded
-same-scope crawler, bounded content discovery with soft-404 calibration, and
-bounded backup-file discovery. The remaining fuzzing modules, OSINT, reporting,
-and `workspace export` remain planned. See [docs/PASSIVE.md](docs/PASSIVE.md) for the passive modules,
+same-scope crawler, bounded content discovery with soft-404 calibration,
+bounded backup-file discovery, and query-parameter discovery with baseline and
+control comparison. The remaining fuzzing modules, OSINT, reporting, and
+`workspace export` remain planned. See [docs/PASSIVE.md](docs/PASSIVE.md) for the passive modules,
 [docs/SUBDOMAINS.md](docs/SUBDOMAINS.md) for subdomain discovery, wildcard
 filtering, permutations, recursion, merge, and alive checks,
 [docs/ACTIVE.md](docs/ACTIVE.md) for active reconnaissance, port scanning,
@@ -147,7 +151,7 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the full security model.
 | Subdomains, future | standalone permutation/validation modules and shard-level resumption | Backlog |
 | Active recon | bounded TCP connect port scanning, conservative port-map/TLS/HTTP service identification, single-request HTTP probing with titles, curated headers, and response hashes, TLS certificate/protocol/expiry analysis, network-free security header analysis, scoped technology fingerprinting, scope-limited method checks, a bounded same-scope crawler, and optional Playwright screenshots | Phase 5 complete |
 | Active recon, future | authenticated sessions, full-page and video capture | Backlog |
-| Fuzzing | directory and file discovery with wordlists, extensions, and soft-404 calibration; bounded backup-file discovery with sibling and common-name generation; parameters, virtual hosts, APIs, Swagger/OpenAPI, GraphQL, JavaScript endpoints, recursive discovery | In progress (Phase 6) |
+| Fuzzing | directory and file discovery with wordlists, extensions, and soft-404 calibration; bounded backup-file discovery with sibling and common-name generation; query-parameter discovery with stable baselines and random controls; virtual hosts, APIs, Swagger/OpenAPI, GraphQL, JavaScript endpoints, recursive discovery | In progress (Phase 6) |
 | OSINT | GitHub public data, document metadata, domain/email/company intelligence, historical assets, cloud exposure indicators | Planned (Phase 7) |
 | Vulnerability intel | Nuclei integration, CVE lookup, exposure correlation, configuration analysis | Planned (Phase 7) |
 | Reporting | JSON, Markdown, HTML, CSV; scan comparison | Planned (Phase 8) |
@@ -155,8 +159,8 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the full security model.
 | Plugins | versioned module manifest, entry-point discovery, explicit trust | Planned (Phase 9) |
 
 The foundation, storage, passive-recon, subdomain, active-recon,
-TCP port-scanning, `fuzz.discovery`, and `fuzz.backups` rows are implemented.
-Every other row above remains planned and is not a feature claim.
+TCP port-scanning, `fuzz.discovery`, `fuzz.backups`, and `fuzz.params` rows are
+implemented. Every other row above remains planned and is not a feature claim.
 
 ---
 

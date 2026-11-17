@@ -524,7 +524,15 @@ Confirmed hits become `url` assets with response metadata. `fuzz.backups` reuses
 the same calibration and probe path: it turns each in-scope URL into bounded
 sibling backup names, adds a bundled list under the origin and source
 directories, classifies hit content from a bounded prefix, and emits `url` assets
-with the derived candidate and content kind. See [FUZZ.md](FUZZ.md).
+with the derived candidate and content kind. `fuzz.params` starts from in-scope
+`url` assets (or the target root), records `baseline_samples` stable responses per
+endpoint, sends one random control parameter, then probes each bundled or
+operator parameter name with a fixed sentinel value. A candidate is reported only
+when its response differs from every baseline and from the control and its status
+is interesting; names already present on the endpoint are skipped. Candidate URLs
+keep the endpoint's existing query string and go through the same matcher and
+shared client checks. Confirmed parameters become `GET <url>` `endpoint` assets.
+See [FUZZ.md](FUZZ.md).
 
 ---
 
@@ -876,9 +884,9 @@ reconforge/
 │       │   ├── active/           # ports.py, services.py, http.py, tls.py,
 │       │   │                     # headers.py, tech.py, methods.py, crawl.py,
 │       │   │                     # screenshots.py
-│       │   ├── fuzz/             # discovery.py, backups.py, _shared.py (Phase 6);
-│       │   │                     # params.py, vhost.py, api_schema.py,
-│       │   │                     # graphql.py, js_parser.py planned
+│       │   ├── fuzz/             # discovery.py, backups.py, params.py,
+│       │   │                     # _shared.py (Phase 6); vhost.py,
+│       │   │                     # api_schema.py, graphql.py, js_parser.py planned
 │       │   ├── osint/            # github.py, documents.py, domain_intel.py,
 │       │   │                     # email.py, company.py, cloud_exposure.py
 │       │   └── vuln/             # nuclei.py, cve_lookup.py, correlation.py
@@ -909,7 +917,8 @@ reconforge/
 │       │   ├── manifest.py
 │       │   └── trust.py
 │       ├── data/                 # static data (e.g. curated wordlists index)
-│       └── wordlists/            # built-in subdomains.txt, paths.txt, and backups.txt
+│       └── wordlists/            # built-in subdomains.txt, paths.txt, backups.txt,
+│                                 # and params.txt
 └── tests/
     ├── support.py                # deterministic fakes and builders
     ├── test_*.py                 # unit and workflow tests (flat layout)

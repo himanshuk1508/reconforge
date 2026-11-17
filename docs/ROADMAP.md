@@ -272,7 +272,8 @@ Deliverables:
 - [x] Directory and file discovery with configurable wordlists and extensions —
   `fuzz.discovery`.
 - [x] Backup-file discovery with bounded candidate generation — `fuzz.backups`.
-- [ ] Parameter discovery on existing endpoints (GET-only by default).
+- [x] Parameter discovery on existing endpoints (GET-only by default) —
+  `fuzz.params`.
 - [ ] Virtual host discovery via Host header against authorized IPs.
 - [ ] API discovery and Swagger/OpenAPI document detection and parsing.
 - [ ] GraphQL endpoint detection and safe introspection (opt-in).
@@ -294,8 +295,12 @@ authorization, refuses to run without `GET` in scope, and has unit and CLI
 integration tests. `fuzz.backups` derives bounded sibling and common backup
 names from in-scope URLs, adds a bundled backup list, applies the same baseline
 calibration, classifies hit content from a bounded prefix, and emits `url` assets
-and a medium-severity finding. The remaining modules and recursive discovery are
-not implemented. See [FUZZ.md](FUZZ.md).
+and a medium-severity finding. `fuzz.params` probes bounded parameter names on
+in-scope endpoints with a fixed sentinel, compares each response against stable
+baselines and a random control, skips parameters already present on the
+endpoint, and emits `GET <url>` endpoint assets plus an info finding. The
+remaining modules and recursive discovery are not implemented. See
+[FUZZ.md](FUZZ.md).
 
 ---
 

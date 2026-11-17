@@ -5,15 +5,15 @@ false-positive rates. Like any active phase, every module requires a confirmed
 scope file and the `--authorized` CLI flag, and every request is re-checked by
 the scope guard.
 
-Phase 6 is **in progress**. `fuzz.discovery` and `fuzz.backups` are implemented.
-Parameter, virtual-host, API, GraphQL, JavaScript-endpoint, and recursive
+Phase 6 is **in progress**. `fuzz.discovery`, `fuzz.backups`, and `fuzz.params`
+are implemented. Virtual-host, API, GraphQL, JavaScript-endpoint, and recursive
 discovery modules are not implemented yet.
 
 | Slug | Name | Target traffic | Status |
 | --- | --- | --- | --- |
 | `fuzz.discovery` | Directory and file discovery | Bounded, scope-checked `GET` requests plus random baseline requests | Implemented |
 | `fuzz.backups` | Backup-file discovery | Bounded, scope-checked `GET` requests derived from in-scope URLs | Implemented |
-| `fuzz.params` | Parameter discovery | — | Planned |
+| `fuzz.params` | Parameter discovery | Baseline, random control, and one `GET` per candidate name | Implemented |
 | `fuzz.vhosts` | Virtual-host discovery | — | Planned |
 | `fuzz.api` | API and schema discovery | — | Planned |
 
@@ -200,6 +200,84 @@ requires_authorization: true
 reconforge scan example.com --profile lab-backups.yml --authorized
 ```
 
-The built-in `deep` profile includes both fuzz modules because it selects the
-`fuzz` category. `safe` and `standard` do not, so fuzzing is always an explicit
-choice.
+---
+
+## `fuzz.params`
+
+A bounded query-parameter discovery pass over in-scope endpoints. It starts from
+the `url` assets emitted by `active.http` (or the target root when none exist)
+and, for each endpoint:
+
+1. Sends `baseline_samples` identical requests and requires the profiles to be
+   stable. An endpoint with a changing baseline is skipped rather than producing
+   false positives.
+2. Sends one random control parameter (`reconforge-<random>`) with the sentinel
+   value. A page that changes for any query string therefore matches the control.
+3. Sends one `GET` per bundled or operator parameter name with the same sentinel
+   value, preserving any query string already on the endpoint.
+4. Reports a parameter only when the response has an interesting status and
+   differs from every baseline and the control. Parameters already present on
+   the endpoint are skipped.
+
+Only `GET` is sent, and the module skips when the scope file does not allow it.
+Candidate URLs are checked by the matcher before each request and by the shared
+client on every redirect hop. The sentinel value never contains control
+characters and is capped at 64 characters.
+
+### Configuration
+
+| Key | Default | Bounds | Meaning |
+| --- | --- | --- | --- |
+| `wordlist` | `null` | path string | Optional operator parameter list; merged after the bundled list. |
+| `include_bundled` | `true` | boolean | Include the bundled parameter list. |
+| `value` | `reconforge` | 1–64 characters | Sentinel value appended to every candidate parameter. |
+| `max_endpoints` | `5` | 1–25 | In-scope endpoints probed per run. |
+| `max_params` | `100` | 1–10000 | Parameter names probed per endpoint. |
+| `concurrency` | `5` | 1–25 | Concurrent requests. |
+| `baseline_samples` | `2` | 2–5 | Identical baseline requests per endpoint. |
+| `similarity_threshold` | `0.95` | 0.5–1.0 | Token-set Jaccard score that treats a response as unchanged. |
+| `max_redirects` | `0` | 0–5 | Redirect hops followed for control and candidate requests. |
+| `max_body_bytes` | `65536` | 4096–1048576 | Body bytes profiled per response. |
+
+At least one of `include_bundled` or `wordlist` must be enabled. The bundled list
+lives at `src/reconforge/wordlists/params.txt` and contains common pagination,
+search, redirect, format, view, and debug names. Parameter names may contain
+letters, digits, dots, hyphens, underscores, and brackets; entries longer than
+64 characters or containing whitespace are discarded. Existing query strings
+longer than 2048 characters cause the endpoint to be skipped.
+
+### Metrics and findings
+
+The module records `endpoints`, `analyzed_endpoints`, `baseline_requests`,
+`baseline_failures`, `control_requests`, `candidates`, `requests`, `discovered`,
+`unchanged`, `failed`, `unstable`, `skipped`, and `errors`. Each hit emits a
+`GET <url>` `endpoint` asset with `source: fuzz.params`, the base endpoint, the
+parameter name and sentinel value, and response metadata. When there is at least
+one hit, it emits one info-severity, medium-confidence `fuzz.params` finding with
+a bounded sample of endpoints and parameters.
+
+### Example
+
+```yaml
+version: 1
+name: lab-params
+description: Discover query parameters on known lab endpoints.
+modules: [fuzz.params]
+options:
+  fuzz.params:
+    include_bundled: true
+    value: reconforge
+    max_endpoints: 3
+    max_params: 50
+    concurrency: 4
+    baseline_samples: 2
+requires_authorization: true
+```
+
+```bash
+reconforge scan example.com --profile lab-params.yml --authorized
+```
+
+The built-in `deep` profile includes all three fuzz modules because it selects
+the `fuzz` category. `safe` and `standard` do not, so fuzzing is always an
+explicit choice.

@@ -271,7 +271,7 @@ Deliverables:
 
 - [x] Directory and file discovery with configurable wordlists and extensions —
   `fuzz.discovery`.
-- [ ] Backup-file discovery with bounded candidate generation.
+- [x] Backup-file discovery with bounded candidate generation — `fuzz.backups`.
 - [ ] Parameter discovery on existing endpoints (GET-only by default).
 - [ ] Virtual host discovery via Host header against authorized IPs.
 - [ ] API discovery and Swagger/OpenAPI document detection and parsing.
@@ -291,8 +291,11 @@ and discovered URLs.
 operator wordlists, extension expansion, random baseline calibration, and
 soft-404 filtering. It emits `url` assets for confirmed hits, requires
 authorization, refuses to run without `GET` in scope, and has unit and CLI
-integration tests. The remaining modules and recursive discovery are not
-implemented. See [FUZZ.md](FUZZ.md).
+integration tests. `fuzz.backups` derives bounded sibling and common backup
+names from in-scope URLs, adds a bundled backup list, applies the same baseline
+calibration, classifies hit content from a bounded prefix, and emits `url` assets
+and a medium-severity finding. The remaining modules and recursive discovery are
+not implemented. See [FUZZ.md](FUZZ.md).
 
 ---
 

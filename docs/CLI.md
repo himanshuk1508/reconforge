@@ -6,9 +6,9 @@ merge and confidence scoring, scope-checked HTTP alive checks, a bounded TCP
 connect port scanner, conservative service identification, bounded HTTP
 probing, TLS posture analysis, network-free security header analysis, scoped
 technology fingerprinting, scope-limited HTTP method checks, bounded same-scope
-crawling, optional scope-guarded screenshots, and bounded content discovery with
-soft-404 calibration are available; the remaining fuzzing modules, OSINT,
-reporting, and `workspace export` remain planned.
+crawling, optional scope-guarded screenshots, bounded content discovery, and
+backup-file discovery with soft-404 calibration are available; the remaining
+fuzzing modules, OSINT, reporting, and `workspace export` remain planned.
 
 The entry point is the `reconforge` console script:
 
@@ -264,6 +264,7 @@ reconforge scan example.com -m active.ports -m active.services -m active.http -m
 reconforge scan example.com -m active.ports -m active.services -m active.http -m active.crawl --authorized
 reconforge scan example.com -m active.ports -m active.services -m active.http -m active.screenshots --authorized
 reconforge scan example.com -m fuzz.discovery --authorized
+reconforge scan example.com -m fuzz.backups --authorized
 reconforge scan example.com --profile standard --authorized
 reconforge scan --resume scan_abc123
 ```
@@ -273,9 +274,10 @@ network-free `subdomain.merge` pass but does not run DNS brute force. Select
 `standard`/`deep` or pass `--module subdomain.bruteforce` to opt in to brute
 force. `subdomain.alive`, `active.ports`, `active.services`, `active.http`,
 `active.tls`, `active.headers`, `active.tech`, `active.methods`,
-`active.crawl`, `active.screenshots`, and `fuzz.discovery` are active modules,
-so selecting any of them requires `--authorized`; `subdomain.merge` needs no
-authorization because it performs no network work. `active.ports` scans
+`active.crawl`, `active.screenshots`, `fuzz.discovery`, and `fuzz.backups` are
+active modules, so selecting any of them requires `--authorized`;
+`subdomain.merge` needs no authorization because it performs no network work.
+`active.ports` scans
 the target and earlier in-scope host assets for open TCP ports. `active.services`
 declares `active.ports` as a dependency, consumes its `service` assets, and
 identifies them through a port map, one HTTP `HEAD`, and a TLS handshake; when no
@@ -301,8 +303,11 @@ emits PNG `document` assets; set `browser.enabled: true` (or
 and scope behaviour. `fuzz.discovery` seeds from in-scope URL assets (or the
 target root), requests a bounded wordlist of relative paths with `GET`, and
 filters catch-all pages using random baseline responses; it refuses to run when
-the scope file does not allow `GET`. See [FUZZ.md](FUZZ.md) for bounds,
-wordlist format, and soft-404 behaviour.
+the scope file does not allow `GET`. `fuzz.backups` derives bounded sibling
+backup names from in-scope URL assets, adds a bundled backup list under the
+origin and each source directory, and applies the same baseline filtering and
+content classification. See [FUZZ.md](FUZZ.md) for bounds, wordlist format, and
+soft-404 behaviour.
 
 ## Exit codes
 
@@ -323,11 +328,12 @@ with `1` when a check fails; `scan` maps its final status to `0`, `4`, `1`, or
 
 Implemented now: `version`, `doctor`, `config show|validate|paths`,
 `workspace create|list|show|current|use|update|remove`, and `scan` with
-twenty-five built-in modules: eleven Phase 3 passive modules, four subdomain
-modules, nine Phase 5 active modules, and the Phase 6 `fuzz.discovery` module.
+twenty-six built-in modules: eleven Phase 3 passive modules, four subdomain
+modules, nine Phase 5 active modules, and the Phase 6 `fuzz.discovery` and
+`fuzz.backups` modules.
 
 Not implemented yet: standalone subdomain permutation/validation modules,
 well-known-path technology probes, the remaining Phase 6 fuzzing modules
-(backups, parameters, virtual hosts, APIs, GraphQL, JavaScript endpoints,
-recursion), `osint`, `report`, and `workspace export`. The help output
-intentionally describes only the available surface.
+(parameters, virtual hosts, APIs, GraphQL, JavaScript endpoints, recursion),
+`osint`, `report`, and `workspace export`. The help output intentionally
+describes only the available surface.

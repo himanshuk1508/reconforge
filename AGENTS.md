@@ -255,9 +255,13 @@ A change is done only when all of the following are true:
   falls back to the target root, requires authorization, refuses to run when the
   scope file does not allow `GET`, and emits `url` assets for confirmed hits.
   Unit and CLI integration coverage keeps the suite offline through a fake HTTP
-  client. Verified on WSL Ubuntu with Python 3.12.16. Backup-file, parameter,
-  virtual-host, API, GraphQL, JavaScript-endpoint, and recursive discovery
-  modules are **not implemented**.
+  client. Verified on WSL Ubuntu with Python 3.12.16. `fuzz.backups` derives
+  bounded sibling backup names from in-scope URL assets, adds a bundled list of
+  common archive, database, and configuration names under the origin and each
+  source directory, applies the same baseline calibration, classifies hit
+  content from a bounded prefix, and emits `url` assets plus a medium-severity
+  finding. Parameter, virtual-host, API, GraphQL, JavaScript-endpoint, and
+  recursive discovery modules are **not implemented**.
 - The remaining fuzzing modules, OSINT, reporting, and broader active
   reconnaissance modules do not exist yet. Do not claim otherwise.
 

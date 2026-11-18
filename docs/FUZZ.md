@@ -5,17 +5,17 @@ false-positive rates. Like any active phase, every module requires a confirmed
 scope file and the `--authorized` CLI flag, and every request is re-checked by
 the scope guard.
 
-Phase 6 is **in progress**. `fuzz.discovery`, `fuzz.backups`, and `fuzz.params`
-are implemented. Virtual-host, API, GraphQL, JavaScript-endpoint, and recursive
-discovery modules are not implemented yet.
+Phase 6 is **in progress**. `fuzz.discovery`, `fuzz.backups`, `fuzz.params`, and
+`fuzz.api` are implemented. Virtual-host, GraphQL, JavaScript-endpoint, and
+recursive discovery modules are not implemented yet.
 
 | Slug | Name | Target traffic | Status |
 | --- | --- | --- | --- |
 | `fuzz.discovery` | Directory and file discovery | Bounded, scope-checked `GET` requests plus random baseline requests | Implemented |
 | `fuzz.backups` | Backup-file discovery | Bounded, scope-checked `GET` requests derived from in-scope URLs | Implemented |
 | `fuzz.params` | Parameter discovery | Baseline, random control, and one `GET` per candidate name | Implemented |
+| `fuzz.api` | API and schema discovery | Bounded `GET` requests for documentation paths | Implemented |
 | `fuzz.vhosts` | Virtual-host discovery | — | Planned |
-| `fuzz.api` | API and schema discovery | — | Planned |
 
 ---
 
@@ -278,6 +278,83 @@ requires_authorization: true
 reconforge scan example.com --profile lab-params.yml --authorized
 ```
 
-The built-in `deep` profile includes all three fuzz modules because it selects
-the `fuzz` category. `safe` and `standard` do not, so fuzzing is always an
-explicit choice.
+---
+
+## `fuzz.api`
+
+A bounded pass for exposed OpenAPI and Swagger documents. It probes the bundled
+or operator list under in-scope seed directories derived from URL assets (or the
+target root), using the same random baseline calibration as the other fuzz
+modules. A candidate is accepted only when:
+
+1. its status is interesting and it does not match a calibrated soft-404;
+2. its body is UTF-8 and parses as JSON or YAML;
+3. the top-level object declares an `openapi` or `swagger` version and a `paths`
+   mapping.
+
+The module records the document as a `url` asset and emits one `endpoint` asset
+per declared method/path pair. It never sends a request to a declared endpoint.
+Only standard HTTP methods are recorded, path traversal segments and query
+strings are rejected, and only relative server prefixes (`/api/v1`) are applied;
+absolute `servers` URLs are ignored so the module cannot invent an out-of-scope
+host. Path templates such as `/users/{id}` are recorded as written. Hosts and
+ports are re-checked against scope before an endpoint asset is created.
+
+### Configuration
+
+| Key | Default | Bounds | Meaning |
+| --- | --- | --- | --- |
+| `wordlist` | `null` | path string | Optional operator document-path list; merged after the bundled list. |
+| `include_bundled` | `true` | boolean | Include the bundled API document list. |
+| `max_candidates` | `100` | 1–20000 | Seed/path candidate pairs probed per run. |
+| `max_seeds` | `3` | 1–20 | Seed directories probed per run. |
+| `max_endpoints` | `250` | 1–10000 | Declared endpoint assets recorded per run. |
+| `concurrency` | `5` | 1–25 | Concurrent document requests. |
+| `baseline_samples` | `3` | 2–5 | Random baseline requests per seed. |
+| `similarity_threshold` | `0.95` | 0.5–1.0 | Token-set Jaccard score that marks a soft-404. |
+| `max_redirects` | `0` | 0–5 | Redirect hops followed for document requests. |
+| `max_body_bytes` | `65536` | 4096–1048576 | Body bytes profiled per response. |
+| `max_document_bytes` | `524288` | 4096–4194304 | Response bytes retained and parsed per document. |
+
+At least one of `include_bundled` or `wordlist` must be enabled. The bundled list
+lives at `src/reconforge/wordlists/api.txt` and covers common Swagger, OpenAPI,
+`v2/api-docs`, `v3/api-docs`, and documentation-directory locations. Responses
+larger than `max_document_bytes` are counted as oversized and not parsed.
+
+### Metrics and findings
+
+The module records `seeds`, `baseline_requests`, `baseline_failures`,
+`candidates`, `requests`, `documents`, `endpoints`, `soft_404`, `not_found`,
+`invalid`, `oversized`, `failed`, `skipped_seeds`, `skipped_endpoints`, `errors`,
+and `truncated`. Each document emits a `url` asset with `source: fuzz.api`, the
+document kind and version, title, endpoint count, and response metadata. Each
+declared endpoint emits a `METHOD URL` `endpoint` asset with the document URL,
+path, and base path. When at least one document is found, the module emits one
+info-severity, high-confidence `fuzz.api` finding. The finding states that no
+declared endpoint was requested.
+
+### Example
+
+```yaml
+version: 1
+name: lab-api
+description: Look for API documentation on an authorized lab target.
+modules: [fuzz.api]
+options:
+  fuzz.api:
+    include_bundled: true
+    max_candidates: 50
+    max_seeds: 2
+    max_endpoints: 100
+    concurrency: 4
+    baseline_samples: 3
+requires_authorization: true
+```
+
+```bash
+reconforge scan example.com --profile lab-api.yml --authorized
+```
+
+The built-in `deep` profile includes all four fuzz modules because it selects the
+`fuzz` category. `safe` and `standard` do not, so fuzzing is always an explicit
+choice.

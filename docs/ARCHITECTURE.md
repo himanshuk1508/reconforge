@@ -532,7 +532,13 @@ when its response differs from every baseline and from the control and its statu
 is interesting; names already present on the endpoint are skipped. Candidate URLs
 keep the endpoint's existing query string and go through the same matcher and
 shared client checks. Confirmed parameters become `GET <url>` `endpoint` assets.
-See [FUZZ.md](FUZZ.md).
+`fuzz.api` probes a bundled or operator list of documentation paths under the same
+seeds and calibration, retains a bounded response body, and accepts only JSON or
+YAML documents that declare an `openapi` or `swagger` version and a `paths`
+mapping. It emits the document as a `url` asset and records each declared
+method/path pair as an `endpoint` asset using only the document origin and any
+relative server prefix; absolute server URLs are ignored, and no declared
+endpoint is requested. See [FUZZ.md](FUZZ.md).
 
 ---
 
@@ -885,8 +891,8 @@ reconforge/
 │       │   │                     # headers.py, tech.py, methods.py, crawl.py,
 │       │   │                     # screenshots.py
 │       │   ├── fuzz/             # discovery.py, backups.py, params.py,
-│       │   │                     # _shared.py (Phase 6); vhost.py,
-│       │   │                     # api_schema.py, graphql.py, js_parser.py planned
+│       │   │                     # api.py, _shared.py (Phase 6); vhost.py,
+│       │   │                     # graphql.py, js_parser.py planned
 │       │   ├── osint/            # github.py, documents.py, domain_intel.py,
 │       │   │                     # email.py, company.py, cloud_exposure.py
 │       │   └── vuln/             # nuclei.py, cve_lookup.py, correlation.py
@@ -918,7 +924,7 @@ reconforge/
 │       │   └── trust.py
 │       ├── data/                 # static data (e.g. curated wordlists index)
 │       └── wordlists/            # built-in subdomains.txt, paths.txt, backups.txt,
-│                                 # and params.txt
+│                                 # params.txt, and api.txt
 └── tests/
     ├── support.py                # deterministic fakes and builders
     ├── test_*.py                 # unit and workflow tests (flat layout)

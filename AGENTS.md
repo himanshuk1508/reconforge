@@ -265,8 +265,12 @@ A change is done only when all of the following are true:
   baseline, sends one random control parameter, and reports only responses that
   differ from both the baseline and the control while skipping parameters already
   present on the endpoint. It emits `GET <url>` `endpoint` assets and an
-  info-severity finding. Virtual-host, API, GraphQL, JavaScript-endpoint, and
-  recursive discovery modules are **not implemented**.
+  info-severity finding. `fuzz.api` probes bounded Swagger/OpenAPI document paths
+  with the same calibration, parses only documents that declare a schema version
+  and `paths` mapping, and emits a `url` asset per document plus one `endpoint`
+  asset per declared method/path pair without requesting any declared endpoint.
+  Virtual-host, GraphQL, JavaScript-endpoint, and recursive discovery modules are
+  **not implemented**.
 - The remaining fuzzing modules, OSINT, reporting, and broader active
   reconnaissance modules do not exist yet. Do not claim otherwise.
 

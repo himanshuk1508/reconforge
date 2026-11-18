@@ -275,7 +275,8 @@ Deliverables:
 - [x] Parameter discovery on existing endpoints (GET-only by default) —
   `fuzz.params`.
 - [ ] Virtual host discovery via Host header against authorized IPs.
-- [ ] API discovery and Swagger/OpenAPI document detection and parsing.
+- [x] API discovery and Swagger/OpenAPI document detection and parsing —
+  `fuzz.api`.
 - [ ] GraphQL endpoint detection and safe introspection (opt-in).
 - [ ] JavaScript endpoint extraction (static analysis only).
 - [ ] Recursive discovery with depth/page caps.
@@ -298,8 +299,12 @@ calibration, classifies hit content from a bounded prefix, and emits `url` asset
 and a medium-severity finding. `fuzz.params` probes bounded parameter names on
 in-scope endpoints with a fixed sentinel, compares each response against stable
 baselines and a random control, skips parameters already present on the
-endpoint, and emits `GET <url>` endpoint assets plus an info finding. The
-remaining modules and recursive discovery are not implemented. See
+endpoint, and emits `GET <url>` endpoint assets plus an info finding. `fuzz.api`
+probes bounded Swagger/OpenAPI document paths with the same calibration, parses
+only documents that declare a schema version and `paths` mapping, and emits a
+`url` asset per document plus one `endpoint` asset per declared method/path pair
+without requesting any declared endpoint. Virtual-host, GraphQL,
+JavaScript-endpoint, and recursive discovery modules are not implemented. See
 [FUZZ.md](FUZZ.md).
 
 ---

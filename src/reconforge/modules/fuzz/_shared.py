@@ -67,6 +67,8 @@ class ProbeHit:
     redirects: tuple[str, ...]
     elapsed_ms: float
     prefix: bytes
+    body: bytes = b""
+    full_length: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -230,6 +232,24 @@ async def load_parameter_wordlist(
         path=path,
         limit=limit,
         normalizer=normalize_parameter,
+    )
+
+
+async def load_api_wordlist(
+    *,
+    include_bundled: bool,
+    path: str | None,
+    limit: int,
+) -> tuple[str, ...]:
+    """Load bundled and optional operator API document paths, deduplicated in order."""
+
+    return await _load_wordlist(
+        resource_name="api.txt",
+        resource_label="API document",
+        include_bundled=include_bundled,
+        path=path,
+        limit=limit,
+        normalizer=normalize_path,
     )
 
 
@@ -457,14 +477,20 @@ async def probe_targets(
     similarity_threshold: float,
     max_redirects: int,
     max_body_bytes: int,
+    capture_body: int = 0,
 ) -> ProbeOutcome:
     """Calibrate each seed, then probe the requested seed/candidate pairs.
 
     Baselines are random paths per seed. A candidate that repeats a baseline's
     status, content type, length tolerance, and body fingerprint is counted as
     a soft-404 instead of a hit. Scope violations are reported, not retried.
+
+    ``capture_body`` retains up to that many response bytes on each hit for
+    callers that must inspect the content, such as API document detection.
     """
 
+    if capture_body < 0:
+        raise ValueError("capture_body must not be negative")
     ctx.check_cancelled()
     errors: list[ModuleError] = []
     baseline_requests = 0
@@ -563,6 +589,8 @@ async def probe_targets(
                 redirects=result.redirects,
                 elapsed_ms=result.elapsed_ms,
                 prefix=result.content[:_HIT_PREFIX_BYTES],
+                body=result.content[:capture_body] if capture_body else b"",
+                full_length=len(result.content),
             )
 
     outcomes = await asyncio.gather(
@@ -613,6 +641,7 @@ __all__ = [
     "is_interesting_status",
     "is_soft_response",
     "join_candidate",
+    "load_api_wordlist",
     "load_backup_wordlist",
     "load_parameter_wordlist",
     "load_path_wordlist",

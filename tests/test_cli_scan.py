@@ -942,6 +942,66 @@ def test_scan_discovers_query_parameters(tmp_path: Path, monkeypatch: pytest.Mon
     assert sum(1 for call in http.calls if "reconforge-" in call[1]) == 1
 
 
+def test_scan_discovers_api_documents(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    env = _create_workspace(tmp_path)
+    env.update(
+        {
+            "RECONFORGE_GLOBAL_RPS": "100",
+            "RECONFORGE_PER_HOST_RPS": "100",
+            "RECONFORGE_BURST": "100",
+        }
+    )
+    schema = {
+        "openapi": "3.0.0",
+        "info": {"title": "Lab API"},
+        "paths": {"/users": {"get": {}}},
+    }
+    http = RouteAwareHttpClient(
+        {"https://example.com/openapi.json": (200, json.dumps(schema).encode())},
+        default=(404, b"<h1>Not found</h1>"),
+    )
+    monkeypatch.setattr(scan_commands, "build_scoped_client", lambda *args, **kwargs: http)
+    monkeypatch.setattr(
+        scan_commands,
+        "DnsAddressResolver",
+        lambda **kwargs: FakeResolver({"example.com": ["93.184.216.34"]}),
+    )
+    words = tmp_path / "api.txt"
+    words.write_text("openapi.json\n", encoding="utf-8")
+    profile = tmp_path / "fuzz-api.yml"
+    profile.write_text(
+        "version: 1\n"
+        "name: fuzz-api\n"
+        "description: Probe one API document path.\n"
+        "modules: [fuzz.api]\n"
+        "options:\n"
+        "  fuzz.api:\n"
+        f"    wordlist: {json.dumps(str(words))}\n"
+        "    include_bundled: false\n"
+        "    max_candidates: 1\n"
+        "    max_seeds: 1\n"
+        "    baseline_samples: 2\n"
+        "    concurrency: 1\n"
+        "requires_authorization: true\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        ["--json", "scan", "example.com", "--profile", str(profile), "--authorized"],
+        env=env,
+    )
+
+    assert result.exit_code == 0, result.stdout + result.stderr
+    summary = json.loads(result.stdout)["scan"]
+    assert summary["status"] == "completed"
+    assert [module["module"] for module in summary["modules"]] == ["fuzz.api"]
+    assert [module["status"] for module in summary["modules"]] == ["ok"]
+    assert summary["modules"][0]["assets"] == 2
+    assert ("GET", "https://example.com/openapi.json") in http.calls
+    assert all(url != "https://example.com/users" for _, url in http.calls)
+
+
 def test_scan_captures_screenshots_after_http_probe(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

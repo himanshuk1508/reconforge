@@ -108,6 +108,7 @@ def test_safe_profile_excludes_dns_brute_force() -> None:
     assert "active.methods" not in safe_slugs
     assert "active.crawl" not in safe_slugs
     assert "active.screenshots" not in safe_slugs
+    assert "fuzz.api" not in safe_slugs
     assert "fuzz.backups" not in safe_slugs
     assert "fuzz.discovery" not in safe_slugs
     assert "fuzz.params" not in safe_slugs
@@ -126,6 +127,7 @@ def test_safe_profile_excludes_dns_brute_force() -> None:
     assert "active.methods" in standard_slugs
     assert "active.crawl" in standard_slugs
     assert "active.screenshots" in standard_slugs
+    assert "fuzz.api" not in standard_slugs
     assert "fuzz.backups" not in standard_slugs
     assert "fuzz.discovery" not in standard_slugs
     assert "fuzz.params" not in standard_slugs
@@ -141,9 +143,11 @@ def test_safe_profile_excludes_dns_brute_force() -> None:
     deep = build_plan(default_registry(), BUILTIN_PROFILES["deep"])
     deep_slugs = [module.slug for module in deep.modules]
     assert "fuzz.discovery" in deep_slugs
+    assert "fuzz.api" in deep_slugs
     assert "fuzz.backups" in deep_slugs
     assert "fuzz.params" in deep_slugs
-    assert deep_slugs.index("active.http") < deep_slugs.index("fuzz.backups")
+    assert deep_slugs.index("active.http") < deep_slugs.index("fuzz.api")
+    assert deep_slugs.index("fuzz.api") < deep_slugs.index("fuzz.backups")
     assert deep_slugs.index("fuzz.backups") < deep_slugs.index("fuzz.discovery")
     assert deep_slugs.index("fuzz.discovery") < deep_slugs.index("fuzz.params")
 

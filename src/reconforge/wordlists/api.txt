@@ -1,0 +1,32 @@
+# Common OpenAPI and Swagger document locations for bounded API discovery.
+# Lines starting with # are ignored; each remaining line is one relative path.
+swagger.json
+swagger.yaml
+swagger.yml
+openapi.json
+openapi.yaml
+openapi.yml
+api-docs
+api-docs.json
+api-docs.yaml
+api/swagger.json
+api/swagger.yaml
+api/openapi.json
+api/openapi.yaml
+api/schema
+api/schema.json
+api/v1/swagger.json
+api/v1/openapi.json
+api/v2/swagger.json
+api/v2/openapi.json
+v2/api-docs
+v3/api-docs
+swagger/v1/swagger.json
+swagger/v2/swagger.json
+docs/swagger.json
+docs/swagger.yaml
+docs/openapi.json
+docs/openapi.yaml
+docs/api/openapi.json
+.well-known/openapi.json
+.well-known/swagger.json

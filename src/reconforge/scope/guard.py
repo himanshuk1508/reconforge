@@ -65,6 +65,52 @@ class ScopeGuard:
     async def require_host(self, host: str) -> tuple[Address, ...]:
         return await self._resolver.resolve(host)
 
+    async def require_pinned(self, url: str, address: str, method: str = "GET") -> Address:
+        """Validate a logical URL and the literal address it may connect to.
+
+        A pinned address is accepted only when it is one of the validated
+        addresses the logical host actually resolves to. This prevents a caller
+        from combining an in-scope URL with an unrelated destination.
+        """
+
+        decision = self.matcher.check_url(url, method)
+        if not decision.allowed:
+            raise denial_to_violation(decision, url)
+
+        try:
+            normalized = normalize_url(url)
+        except ValidationError as exc:  # pragma: no cover - matcher already validated
+            denial = ScopeDecision.deny(DenialReason.INVALID_TARGET, str(exc))
+            raise denial_to_violation(denial, url) from exc
+
+        host = urlsplit(normalized).hostname
+        if not host:
+            denial = ScopeDecision.deny(DenialReason.INVALID_TARGET, "URL has no host")
+            raise denial_to_violation(denial, url)
+
+        literal = ip_literal(address)
+        if literal is None:
+            denial = ScopeDecision.deny(
+                DenialReason.INVALID_TARGET, f"invalid pinned address: {address!r}"
+            )
+            raise denial_to_violation(denial, url)
+
+        ip_decision = self.matcher.check_ip(literal)
+        if not ip_decision.allowed:
+            raise denial_to_violation(ip_decision, address)
+
+        if not self._validate_addresses:
+            return literal
+
+        resolved = await self._resolver.resolve(host)
+        if literal not in resolved:
+            denial = ScopeDecision.deny(
+                DenialReason.NOT_IN_ALLOWLIST,
+                f"{literal} is not a resolved address for {host}",
+            )
+            raise denial_to_violation(denial, url)
+        return literal
+
     def require_port(self, port: int) -> None:
         """Validate a port before opening a non-HTTP connection."""
 

@@ -14,7 +14,7 @@ import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import httpx
 
@@ -113,12 +113,23 @@ class ScopedHttpClient:
         headers: Mapping[str, str] | None = None,
         content: bytes | None = None,
         max_redirects: int | None = None,
+        address: str | None = None,
     ) -> HttpResult:
-        """Send a request, validating every hop against scope."""
+        """Send a request, validating every hop against scope.
 
-        limit = self._config.max_redirects if max_redirects is None else max_redirects
+        ``address`` pins the connection to a validated address while the URL
+        hostname stays the logical target used for scope, ``Host`` headers, and
+        TLS SNI. Pinned requests do not follow redirects.
+        """
+
+        if address is not None:
+            limit = 0 if max_redirects is None else max_redirects
+        else:
+            limit = self._config.max_redirects if max_redirects is None else max_redirects
         if limit < 0:
             raise ValueError("max_redirects must not be negative")
+        if address is not None and limit > 0:
+            raise ValueError("pinned requests do not follow redirects")
 
         started = time.monotonic()
         current_url = url
@@ -128,16 +139,41 @@ class ScopedHttpClient:
         redirects: list[str] = []
 
         for _ in range(limit + 1):
-            await self._guard.require_url(current_url, current_method)
+            if address is None:
+                await self._guard.require_url(current_url, current_method)
+                transport_url = current_url
+                sni_hostname = None
+            else:
+                pinned = await self._guard.require_pinned(current_url, address, current_method)
+                transport_url = _pinned_url(current_url, str(pinned))
+                sni_hostname = urlsplit(current_url).hostname
             host = urlsplit(current_url).hostname
             if self._limiter is not None and host:
                 await self._limiter.acquire(host)
 
             response = await self._send_with_retries(
-                current_method, current_url, current_headers, current_content
+                current_method,
+                current_url,
+                current_headers,
+                current_content,
+                transport_url=transport_url,
+                sni_hostname=sni_hostname,
             )
 
             if response.status_code not in _REDIRECT_CODES or response.location is None:
+                elapsed = (time.monotonic() - started) * 1000.0
+                return HttpResult(
+                    url=current_url,
+                    status_code=response.status_code,
+                    headers=response.headers,
+                    content=response.content,
+                    redirects=tuple(redirects),
+                    elapsed_ms=elapsed,
+                )
+
+            if address is not None:
+                # Pinned requests never follow redirects. Return the redirect
+                # response so callers can classify the status themselves.
                 elapsed = (time.monotonic() - started) * 1000.0
                 return HttpResult(
                     url=current_url,
@@ -207,13 +243,23 @@ class ScopedHttpClient:
         url: str,
         headers: Mapping[str, str],
         content: bytes | None,
+        *,
+        transport_url: str | None = None,
+        sni_hostname: str | None = None,
     ) -> _RawResponse:
         attempts = self._config.retries + 1 if method in _IDEMPOTENT_METHODS else 1
         last_error: NetworkError | None = None
 
         for attempt in range(attempts):
             try:
-                response = await self._send_once(method, url, headers, content)
+                response = await self._send_once(
+                    method,
+                    url,
+                    headers,
+                    content,
+                    transport_url=transport_url,
+                    sni_hostname=sni_hostname,
+                )
             except NetworkError as error:
                 last_error = error
             else:
@@ -242,9 +288,20 @@ class ScopedHttpClient:
         url: str,
         headers: Mapping[str, str],
         content: bytes | None,
+        *,
+        transport_url: str | None = None,
+        sni_hostname: str | None = None,
     ) -> _RawResponse:
+        request_url = transport_url or url
+        extensions = {"sni_hostname": sni_hostname} if sni_hostname else None
         try:
-            request = self._client.build_request(method, url, headers=headers, content=content)
+            request = self._client.build_request(
+                method,
+                request_url,
+                headers=headers,
+                content=content,
+                extensions=extensions,
+            )
         except (httpx.InvalidURL, ValueError) as exc:
             raise NetworkError(f"invalid request URL: {url}", detail=str(exc)) from exc
 
@@ -280,6 +337,18 @@ def _origin(url: str) -> tuple[str, str, int]:
     scheme = parsed.scheme.casefold()
     default_port = 443 if scheme == "https" else 80
     return scheme, (parsed.hostname or "").casefold(), parsed.port or default_port
+
+
+def _pinned_url(url: str, address: str) -> str:
+    """Rewrite a logical URL to connect to a validated address literal."""
+
+    parsed = urlsplit(url)
+    scheme = parsed.scheme.casefold()
+    default_port = 443 if scheme == "https" else 80
+    host = f"[{address}]" if ":" in address else address
+    port = parsed.port or default_port
+    netloc = host if port == default_port else f"{host}:{port}"
+    return urlunsplit((scheme, netloc, parsed.path or "/", parsed.query, ""))
 
 
 def build_scoped_client(

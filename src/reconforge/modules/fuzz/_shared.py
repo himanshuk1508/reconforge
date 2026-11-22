@@ -21,7 +21,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from reconforge.core.context import ExecutionContext
 from reconforge.core.errors import ConfigError, ReconForgeError, ScopeViolation, ValidationError
-from reconforge.models.assets import Asset, normalize_url
+from reconforge.models.assets import Asset, normalize_domain, normalize_url
 from reconforge.models.enums import AssetKind
 from reconforge.models.results import ModuleError
 from reconforge.modules.active._shared import authority, candidate_hosts
@@ -37,6 +37,8 @@ _PATH_RE = re.compile(r"^[a-z0-9._~!$&'()*+,;=:@/-]+$", re.IGNORECASE)
 _EXTENSION_RE = re.compile(r"^[a-z0-9]{1,15}$")
 _SUFFIX_RE = re.compile(r"^[a-z0-9._~-]{1,16}$")
 _PARAMETER_RE = re.compile(r"^[A-Za-z0-9_.\-\[\]]{1,64}$")
+_VHOST_FORBIDDEN = frozenset("/*?@:[]\\")
+_SCHEMES = frozenset({"http", "https"})
 _TOKEN_RE = re.compile(r"[a-z0-9]{2,}")
 _ENV_RE = re.compile(r"(?m)^\s*[A-Z][A-Z0-9_]{2,}\s*=")
 
@@ -112,6 +114,43 @@ def normalize_parameter(value: str) -> str | None:
     if not text or not _PARAMETER_RE.match(text):
         return None
     return text
+
+
+def normalize_vhost(value: str) -> str | None:
+    """Return a safe host name or label for Host-header probing."""
+
+    text = value.split("#", 1)[0].strip().casefold()
+    if not text or len(text) > 253:
+        return None
+    if any(char in _VHOST_FORBIDDEN for char in text):
+        return None
+    if any(ord(char) < 0x20 or ord(char) == 0x7F for char in text):
+        return None
+    if ip_literal(text) is not None:
+        return None
+    try:
+        return normalize_domain(text)
+    except ValidationError:
+        return None
+
+
+def normalize_schemes(value: object) -> tuple[str, ...]:
+    """Validate, deduplicate, and freeze configured HTTP schemes."""
+
+    if not isinstance(value, tuple | list):
+        raise ValueError("schemes must be a list of strings")
+    schemes: list[str] = []
+    for item in value:
+        if not isinstance(item, str):
+            raise ValueError("schemes must contain strings")
+        scheme = item.strip().casefold()
+        if scheme not in _SCHEMES:
+            raise ValueError(f"invalid scheme: {item!r}")
+        if scheme not in schemes:
+            schemes.append(scheme)
+    if not schemes:
+        raise ValueError("schemes must contain at least one entry")
+    return tuple(schemes)
 
 
 def normalize_extensions(value: object) -> tuple[str, ...]:
@@ -250,6 +289,24 @@ async def load_api_wordlist(
         path=path,
         limit=limit,
         normalizer=normalize_path,
+    )
+
+
+async def load_vhost_wordlist(
+    *,
+    include_bundled: bool,
+    path: str | None,
+    limit: int,
+) -> tuple[str, ...]:
+    """Load bundled and optional operator virtual-host names, deduplicated in order."""
+
+    return await _load_wordlist(
+        resource_name="vhosts.txt",
+        resource_label="virtual-host",
+        include_bundled=include_bundled,
+        path=path,
+        limit=limit,
+        normalizer=normalize_vhost,
     )
 
 
@@ -403,6 +460,20 @@ def is_interesting_status(status_code: int) -> bool:
     """True for responses worth reporting as content-discovery hits."""
 
     return 200 <= status_code < 400 or status_code in {401, 403}
+
+
+def is_stable_baseline(
+    profiles: tuple[ResponseProfile, ...] | list[ResponseProfile],
+    similarity_threshold: float,
+) -> bool:
+    """True when every baseline profile repeats the first one."""
+
+    if not profiles:
+        return False
+    first = profiles[0]
+    return all(
+        is_soft_response(profile, (first,), similarity_threshold) for profile in profiles[1:]
+    )
 
 
 def is_soft_response(
@@ -640,15 +711,19 @@ __all__ = [
     "fallback_seed_directories",
     "is_interesting_status",
     "is_soft_response",
+    "is_stable_baseline",
     "join_candidate",
     "load_api_wordlist",
     "load_backup_wordlist",
     "load_parameter_wordlist",
     "load_path_wordlist",
+    "load_vhost_wordlist",
     "normalize_extensions",
     "normalize_parameter",
     "normalize_path",
+    "normalize_schemes",
     "normalize_suffixes",
+    "normalize_vhost",
     "probe_targets",
     "profile_response",
     "seed_directories",

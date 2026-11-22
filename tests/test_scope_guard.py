@@ -143,3 +143,62 @@ def test_denial_to_violation_has_a_fallback_reason() -> None:
 
     violation = denial_to_violation(ScopeDecision.allow(), "example.com")
     assert violation.reason == "scope_denied"
+
+
+async def test_guard_require_pinned_accepts_only_resolved_addresses() -> None:
+    guard, resolver = make_guard(
+        make_scope(domains=("example.com",)),
+        {"example.com": ["93.184.216.34"]},
+    )
+
+    assert await guard.require_pinned(
+        "https://example.com/", "93.184.216.34"
+    ) == ipaddress.ip_address("93.184.216.34")
+    assert resolver.calls == ["example.com"]
+
+    with pytest.raises(ScopeViolation) as unresolved:
+        await guard.require_pinned("https://example.com/", "93.184.216.99")
+    assert unresolved.value.reason == DenialReason.NOT_IN_ALLOWLIST.value
+
+    with pytest.raises(ScopeViolation) as reserved:
+        await guard.require_pinned("https://example.com/", "10.0.0.5")
+    assert reserved.value.reason == DenialReason.PRIVATE_ADDRESS_DISALLOWED.value
+
+    with pytest.raises(ScopeViolation) as outside:
+        await guard.require_pinned("https://other.example/", "93.184.216.34")
+    assert outside.value.reason == DenialReason.NOT_IN_ALLOWLIST.value
+
+
+async def test_guard_require_pinned_rejects_invalid_addresses() -> None:
+    guard, _ = make_guard(make_scope(), {"example.com": ["93.184.216.34"]})
+
+    with pytest.raises(ScopeViolation) as caught:
+        await guard.require_pinned("https://example.com/", "not-an-address")
+    assert caught.value.reason == DenialReason.INVALID_TARGET.value
+
+
+async def test_guard_require_pinned_handles_literal_hosts() -> None:
+    guard, resolver = make_guard(
+        make_scope(domains=(), ips=("93.184.216.0/24",)),
+    )
+
+    assert await guard.require_pinned(
+        "http://93.184.216.34/", "93.184.216.34"
+    ) == ipaddress.ip_address("93.184.216.34")
+    assert resolver.calls == []
+
+    with pytest.raises(ScopeViolation) as mismatch:
+        await guard.require_pinned("http://93.184.216.34/", "93.184.216.35")
+    assert mismatch.value.reason == DenialReason.NOT_IN_ALLOWLIST.value
+
+
+async def test_guard_require_pinned_can_skip_resolution() -> None:
+    guard, resolver = make_guard(
+        make_scope(domains=("example.com",)),
+        validate_addresses=False,
+    )
+
+    assert await guard.require_pinned(
+        "https://example.com/", "93.184.216.34"
+    ) == ipaddress.ip_address("93.184.216.34")
+    assert resolver.calls == []

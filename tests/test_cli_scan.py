@@ -126,6 +126,38 @@ class FakeHttpClient:
         return None
 
 
+class HostAwareHttpClient:
+    """Routes responses by Host header and records the pinned address."""
+
+    def __init__(
+        self,
+        routes: dict[str, tuple[int, bytes]],
+        *,
+        default: tuple[int, bytes] = (200, b"<h1>default page</h1>"),
+    ) -> None:
+        self.routes = routes
+        self.default = default
+        self.calls: list[tuple[str, str, str, str | None]] = []
+
+    async def request(self, method: str, url: str, **kwargs: object) -> HttpResult:
+        headers = kwargs.get("headers")
+        host = ""
+        if isinstance(headers, dict):
+            host = str(headers.get("Host", ""))
+        address = kwargs.get("address")
+        self.calls.append((method, url, host, str(address) if address is not None else None))
+        status_code, content = self.routes.get(host, self.default)
+        return HttpResult(
+            url=url,
+            status_code=status_code,
+            headers={"content-type": "text/html"},
+            content=content,
+        )
+
+    async def aclose(self) -> None:
+        return None
+
+
 class RouteAwareHttpClient:
     """Returns configured responses per URL and records every request."""
 
@@ -1000,6 +1032,62 @@ def test_scan_discovers_api_documents(tmp_path: Path, monkeypatch: pytest.Monkey
     assert summary["modules"][0]["assets"] == 2
     assert ("GET", "https://example.com/openapi.json") in http.calls
     assert all(url != "https://example.com/users" for _, url in http.calls)
+
+
+def test_scan_discovers_virtual_hosts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    env = _create_workspace(tmp_path)
+    env.update(
+        {
+            "RECONFORGE_GLOBAL_RPS": "100",
+            "RECONFORGE_PER_HOST_RPS": "100",
+            "RECONFORGE_BURST": "100",
+        }
+    )
+    http = HostAwareHttpClient(
+        {"admin.example.com": (200, b"<h1>Admin console</h1>")},
+    )
+    monkeypatch.setattr(scan_commands, "build_scoped_client", lambda *args, **kwargs: http)
+    monkeypatch.setattr(
+        scan_commands,
+        "DnsAddressResolver",
+        lambda **kwargs: FakeResolver({"example.com": ["93.184.216.34"]}),
+    )
+    words = tmp_path / "vhosts.txt"
+    words.write_text("admin\nmissing\n", encoding="utf-8")
+    profile = tmp_path / "fuzz-vhosts.yml"
+    profile.write_text(
+        "version: 1\n"
+        "name: fuzz-vhosts\n"
+        "description: Probe two Host headers.\n"
+        "modules: [fuzz.vhosts]\n"
+        "options:\n"
+        "  fuzz.vhosts:\n"
+        f"    wordlist: {json.dumps(str(words))}\n"
+        "    include_bundled: false\n"
+        "    schemes: [https]\n"
+        "    max_candidates: 2\n"
+        "    baseline_samples: 2\n"
+        "    concurrency: 1\n"
+        "requires_authorization: true\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        ["--json", "scan", "example.com", "--profile", str(profile), "--authorized"],
+        env=env,
+    )
+
+    assert result.exit_code == 0, result.stdout + result.stderr
+    summary = json.loads(result.stdout)["scan"]
+    assert summary["status"] == "completed"
+    assert [module["module"] for module in summary["modules"]] == ["fuzz.vhosts"]
+    assert [module["status"] for module in summary["modules"]] == ["ok"]
+    assert summary["modules"][0]["assets"] == 1
+    assert ("GET", "https://example.com/", "admin.example.com", "93.184.216.34") in http.calls
+    assert all(url == "https://example.com/" for _, url, _, _ in http.calls)
+    assert all(address == "93.184.216.34" for _, _, _, address in http.calls)
+    assert any(host.startswith("reconforge-") for _, _, host, _ in http.calls)
 
 
 def test_scan_captures_screenshots_after_http_probe(

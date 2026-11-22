@@ -157,6 +157,7 @@ def test_default_registry_contains_every_builtin_module() -> None:
         "fuzz.backups",
         "fuzz.discovery",
         "fuzz.params",
+        "fuzz.vhosts",
         "passive.asn",
         "passive.ct",
         "passive.dns",
@@ -195,6 +196,7 @@ def test_default_registry_contains_every_builtin_module() -> None:
             "fuzz.backups",
             "fuzz.discovery",
             "fuzz.params",
+            "fuzz.vhosts",
             "subdomain.alive",
         }
         assert module.requires_authorization is expected_authorization

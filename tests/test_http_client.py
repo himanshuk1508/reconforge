@@ -337,3 +337,112 @@ async def test_status_codes_are_preserved(
     async with client:
         result = await client.get("http://93.184.216.34/")
     assert result.status_code == expected
+
+
+async def test_pinned_request_connects_to_address_with_logical_host() -> None:
+    seen: list[tuple[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.url.host, request.headers["host"]))
+        return httpx.Response(200, content=b"virtual host")
+
+    client = make_client(
+        handler,
+        spec=make_scope(domains=("example.com",)),
+        records={"example.com": ["93.184.216.34"]},
+    )
+    async with client:
+        result = await client.request(
+            "GET",
+            "http://example.com/",
+            headers={"Host": "example.com"},
+            address="93.184.216.34",
+        )
+
+    assert result.url == "http://example.com/"
+    assert result.content == b"virtual host"
+    assert seen == [("93.184.216.34", "example.com")]
+
+
+async def test_pinned_request_sets_tls_sni_to_the_logical_host() -> None:
+    seen: list[str | None] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.extensions.get("sni_hostname"))
+        return httpx.Response(200, content=b"ok")
+
+    client = make_client(
+        handler,
+        spec=make_scope(domains=("example.com",)),
+        records={"example.com": ["93.184.216.34"]},
+    )
+    async with client:
+        await client.request(
+            "GET",
+            "https://example.com/",
+            headers={"Host": "example.com"},
+            address="93.184.216.34",
+        )
+
+    assert seen == ["example.com"]
+
+
+async def test_pinned_request_rejects_an_unresolved_address() -> None:
+    client = make_client(
+        lambda request: httpx.Response(200),
+        spec=make_scope(domains=("example.com",)),
+        records={"example.com": ["93.184.216.34"]},
+    )
+    async with client:
+        with pytest.raises(ScopeViolation) as caught:
+            await client.request(
+                "GET",
+                "http://example.com/",
+                headers={"Host": "example.com"},
+                address="93.184.216.99",
+            )
+
+    assert caught.value.reason == DenialReason.NOT_IN_ALLOWLIST.value
+
+
+async def test_pinned_requests_reject_redirects() -> None:
+    client = make_client(
+        lambda request: httpx.Response(302, headers={"Location": "/next"}),
+        spec=make_scope(domains=("example.com",)),
+        records={"example.com": ["93.184.216.34"]},
+    )
+    async with client:
+        with pytest.raises(ValueError, match="pinned"):
+            await client.request(
+                "GET",
+                "http://example.com/",
+                headers={"Host": "example.com"},
+                max_redirects=1,
+                address="93.184.216.34",
+            )
+
+
+async def test_pinned_request_returns_a_redirect_without_following() -> None:
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.host)
+        return httpx.Response(302, headers={"Location": "/next"})
+
+    client = make_client(
+        handler,
+        spec=make_scope(domains=("example.com",)),
+        records={"example.com": ["93.184.216.34"]},
+    )
+    async with client:
+        result = await client.request(
+            "GET",
+            "http://example.com/",
+            headers={"Host": "example.com"},
+            address="93.184.216.34",
+        )
+
+    assert result.status_code == 302
+    assert result.redirects == ()
+    assert result.url == "http://example.com/"
+    assert calls == ["93.184.216.34"]

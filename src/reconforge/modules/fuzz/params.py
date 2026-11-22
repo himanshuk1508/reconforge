@@ -28,6 +28,7 @@ from reconforge.modules.fuzz._shared import (
     fallback_seed_directories,
     is_interesting_status,
     is_soft_response,
+    is_stable_baseline,
     load_parameter_wordlist,
     profile_response,
     target_url_assets,
@@ -195,7 +196,7 @@ class FuzzParamsModule(BaseModule[ParameterConfig]):
             if len(profiles) < config.baseline_samples:
                 skipped += 1
                 return
-            if not _stable(profiles, config.similarity_threshold):
+            if not is_stable_baseline(profiles, config.similarity_threshold):
                 unstable += 1
                 return
 
@@ -393,13 +394,6 @@ def parameter_url(endpoint: str, name: str, value: str) -> str:
 
 def _query_fits(url: str) -> bool:
     return len(urlsplit(url).query) <= _MAX_QUERY_CHARS
-
-
-def _stable(profiles: list[ResponseProfile], similarity_threshold: float) -> bool:
-    first = profiles[0]
-    return all(
-        is_soft_response(profile, (first,), similarity_threshold) for profile in profiles[1:]
-    )
 
 
 def _hit_asset(hit: _ParamHit) -> Asset | None:

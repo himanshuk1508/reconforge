@@ -112,6 +112,7 @@ def test_safe_profile_excludes_dns_brute_force() -> None:
     assert "fuzz.backups" not in safe_slugs
     assert "fuzz.discovery" not in safe_slugs
     assert "fuzz.params" not in safe_slugs
+    assert "fuzz.vhosts" not in safe_slugs
 
     standard = build_plan(default_registry(), BUILTIN_PROFILES["standard"])
     standard_slugs = [module.slug for module in standard.modules]
@@ -131,6 +132,7 @@ def test_safe_profile_excludes_dns_brute_force() -> None:
     assert "fuzz.backups" not in standard_slugs
     assert "fuzz.discovery" not in standard_slugs
     assert "fuzz.params" not in standard_slugs
+    assert "fuzz.vhosts" not in standard_slugs
     assert standard_slugs.index("active.ports") < standard_slugs.index("active.services")
     assert standard_slugs.index("active.services") < standard_slugs.index("active.http")
     assert standard_slugs.index("active.http") < standard_slugs.index("active.crawl")
@@ -146,10 +148,12 @@ def test_safe_profile_excludes_dns_brute_force() -> None:
     assert "fuzz.api" in deep_slugs
     assert "fuzz.backups" in deep_slugs
     assert "fuzz.params" in deep_slugs
+    assert "fuzz.vhosts" in deep_slugs
     assert deep_slugs.index("active.http") < deep_slugs.index("fuzz.api")
     assert deep_slugs.index("fuzz.api") < deep_slugs.index("fuzz.backups")
     assert deep_slugs.index("fuzz.backups") < deep_slugs.index("fuzz.discovery")
     assert deep_slugs.index("fuzz.discovery") < deep_slugs.index("fuzz.params")
+    assert deep_slugs.index("fuzz.params") < deep_slugs.index("fuzz.vhosts")
 
 
 def test_custom_profile_extends_builtin_and_tightens_limits() -> None:

@@ -5,8 +5,8 @@ false-positive rates. Like any active phase, every module requires a confirmed
 scope file and the `--authorized` CLI flag, and every request is re-checked by
 the scope guard.
 
-Phase 6 is **in progress**. `fuzz.discovery`, `fuzz.backups`, `fuzz.params`, and
-`fuzz.api` are implemented. Virtual-host, GraphQL, JavaScript-endpoint, and
+Phase 6 is **in progress**. `fuzz.discovery`, `fuzz.backups`, `fuzz.params`,
+`fuzz.api`, and `fuzz.vhosts` are implemented. GraphQL, JavaScript-endpoint, and
 recursive discovery modules are not implemented yet.
 
 | Slug | Name | Target traffic | Status |
@@ -15,7 +15,7 @@ recursive discovery modules are not implemented yet.
 | `fuzz.backups` | Backup-file discovery | Bounded, scope-checked `GET` requests derived from in-scope URLs | Implemented |
 | `fuzz.params` | Parameter discovery | Baseline, random control, and one `GET` per candidate name | Implemented |
 | `fuzz.api` | API and schema discovery | Bounded `GET` requests for documentation paths | Implemented |
-| `fuzz.vhosts` | Virtual-host discovery | — | Planned |
+| `fuzz.vhosts` | Virtual-host discovery | Bounded `GET` requests with varying `Host` headers pinned to a validated address | Implemented |
 
 ---
 
@@ -355,6 +355,103 @@ requires_authorization: true
 reconforge scan example.com --profile lab-api.yml --authorized
 ```
 
-The built-in `deep` profile includes all four fuzz modules because it selects the
+---
+
+## `fuzz.vhosts`
+
+A bounded virtual-host pass. It does not resolve or contact each candidate name;
+it connects only to an address the scan target actually resolves to and varies
+the `Host` header. The logical target URL remains authoritative for scope checks,
+rate limiting, and TLS SNI, while the connection is pinned to the validated
+address. A candidate can therefore only be observed through Host-header routing;
+TLS SNI stays the target hostname, so SNI-only virtual hosts are not detected.
+
+Candidates come from:
+
+1. earlier in-scope host assets (`domain`, `subdomain`, `host`, and `ip` values
+   are filtered; IP literals cannot be used as a Host name);
+2. the bundled or operator wordlist. Fully qualified entries are used as written;
+   bare labels are expanded as `label.<target>` for a domain target. For an IP
+   target, bare labels are skipped.
+
+For each allowed scheme (`https` then `http` by default, intersected with the
+scope file), the module resolves the target through `ScopeGuard.require_url`,
+pins the first validated address, and establishes:
+
+1. a stable baseline with the real target `Host` (`baseline_samples` requests);
+2. one random control `Host` such as `reconforge-<random>.<target>`, which is a
+   calibration name and is not treated as an asset or a scan target;
+3. one `GET` per candidate `Host` against the target root.
+
+Only responses with an interesting status that differ from both the baseline and
+the control are reported. Redirects are never followed for pinned requests: the
+shared client rejects `max_redirects > 0` in that mode and returns a redirect
+response as-is, so a 3xx route can still be reported. Every candidate is checked
+against the scope matcher before the request, and the pinned address is
+re-validated by `ScopeGuard.require_pinned` for every request.
+
+### Configuration
+
+| Key | Default | Bounds | Meaning |
+| --- | --- | --- | --- |
+| `wordlist` | `null` | path string | Optional operator host-label list; merged after the bundled list. |
+| `include_bundled` | `true` | boolean | Include the bundled virtual-host label list. |
+| `schemes` | `https`, `http` | 1+ of `http`/`https` | Schemes probed, intersected with the scope file. |
+| `max_candidates` | `100` | 1–20000 | Distinct Host names probed per scheme. |
+| `concurrency` | `5` | 1–25 | Concurrent candidate requests. |
+| `baseline_samples` | `2` | 2–5 | Baseline requests with the real target Host per scheme. |
+| `similarity_threshold` | `0.95` | 0.5–1.0 | Token-set Jaccard score that treats a response as unchanged. |
+| `max_body_bytes` | `65536` | 4096–1048576 | Body bytes profiled per response. |
+
+At least one of `include_bundled` or `wordlist` must be enabled. The bundled list
+lives at `src/reconforge/wordlists/vhosts.txt` and covers common application,
+admin, environment, mail, and infrastructure labels. Lines starting with `#` are
+ignored. Entries with path separators, userinfo, ports, or IP literals are
+discarded.
+
+### Metrics and findings
+
+The module records `schemes`, `candidates`, `allowed_candidates`, `requests`,
+`baseline_requests`, `baseline_failures`, `control_requests`, `control_failures`,
+`discovered`, `hosts`, `unchanged`, `failed`, `unstable`, `skipped_bases`,
+`skipped_candidates`, `denied_schemes`, `errors`, and `truncated`. Each
+discovered Host name emits one `host` asset with `source: fuzz.vhosts`,
+`virtual_host: true`, the responding schemes, the pinned address, the target base
+URL, response metadata, and one record per scheme. When at least one host is
+found, the module emits one `fuzz.vhosts` finding. Its severity is `medium` when a
+label suggests administration, an internal environment, or infrastructure (for
+example `admin`, `internal`, `staging`, `jenkins`, or `vpn`), and `info`
+otherwise; confidence is high. A finding is a routing observation, not proof of
+vulnerability.
+
+### Example
+
+```yaml
+version: 1
+name: lab-vhosts
+description: Look for Host-header vhosts on an authorized lab address.
+modules: [fuzz.vhosts]
+options:
+  fuzz.vhosts:
+    include_bundled: true
+    schemes: [https, http]
+    max_candidates: 50
+    concurrency: 4
+    baseline_samples: 2
+requires_authorization: true
+```
+
+```bash
+reconforge scan example.com --profile lab-vhosts.yml --authorized
+```
+
+For an IP target, supply fully qualified names in a wordlist or run subdomain
+discovery first so known host assets are available:
+
+```bash
+reconforge scan 192.0.2.10 -m fuzz.vhosts --authorized
+```
+
+The built-in `deep` profile includes all five fuzz modules because it selects the
 `fuzz` category. `safe` and `standard` do not, so fuzzing is always an explicit
 choice.

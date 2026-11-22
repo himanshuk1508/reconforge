@@ -274,7 +274,8 @@ Deliverables:
 - [x] Backup-file discovery with bounded candidate generation — `fuzz.backups`.
 - [x] Parameter discovery on existing endpoints (GET-only by default) —
   `fuzz.params`.
-- [ ] Virtual host discovery via Host header against authorized IPs.
+- [x] Virtual host discovery via Host header against authorized IPs —
+  `fuzz.vhosts`.
 - [x] API discovery and Swagger/OpenAPI document detection and parsing —
   `fuzz.api`.
 - [ ] GraphQL endpoint detection and safe introspection (opt-in).
@@ -303,7 +304,11 @@ endpoint, and emits `GET <url>` endpoint assets plus an info finding. `fuzz.api`
 probes bounded Swagger/OpenAPI document paths with the same calibration, parses
 only documents that declare a schema version and `paths` mapping, and emits a
 `url` asset per document plus one `endpoint` asset per declared method/path pair
-without requesting any declared endpoint. Virtual-host, GraphQL,
+without requesting any declared endpoint. `fuzz.vhosts` varies the `Host` header
+against an address the target actually resolves to, pins every connection to a
+validated literal while keeping the logical URL authoritative for scope and TLS
+SNI, calibrates against a stable target baseline and one random control Host, and
+emits `host` assets for Host-header routes that differ from both. GraphQL,
 JavaScript-endpoint, and recursive discovery modules are not implemented. See
 [FUZZ.md](FUZZ.md).
 

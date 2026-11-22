@@ -269,8 +269,14 @@ A change is done only when all of the following are true:
   with the same calibration, parses only documents that declare a schema version
   and `paths` mapping, and emits a `url` asset per document plus one `endpoint`
   asset per declared method/path pair without requesting any declared endpoint.
-  Virtual-host, GraphQL, JavaScript-endpoint, and recursive discovery modules are
-  **not implemented**.
+  `fuzz.vhosts` varies the `Host` header while connecting only to an address the
+  target actually resolves to. The shared client pins the TCP connection to a
+  validated literal but keeps the target URL authoritative for scope, rate
+  limiting, and TLS SNI; the guard verifies the pinned literal is one of the
+  target's resolved addresses. It calibrates against a stable target baseline and
+  one random control Host, emits `host` assets with `virtual_host: true`, and
+  requires authorization and `GET`. GraphQL, JavaScript-endpoint, and recursive
+  discovery modules are **not implemented**.
 - The remaining fuzzing modules, OSINT, reporting, and broader active
   reconnaissance modules do not exist yet. Do not claim otherwise.
 

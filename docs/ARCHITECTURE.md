@@ -538,7 +538,13 @@ YAML documents that declare an `openapi` or `swagger` version and a `paths`
 mapping. It emits the document as a `url` asset and records each declared
 method/path pair as an `endpoint` asset using only the document origin and any
 relative server prefix; absolute server URLs are ignored, and no declared
-endpoint is requested. See [FUZZ.md](FUZZ.md).
+endpoint is requested. `fuzz.vhosts` varies the `Host` header while connecting to
+an address the logical target actually resolves to. The shared client pins the
+TCP connection to a validated literal but keeps the target URL authoritative for
+the scope matcher, rate limiter, `Host` default, and TLS SNI; the guard verifies
+the pinned literal is one of the target's resolved addresses. A stable baseline
+with the real Host and one random control Host filter default pages, and
+confirmed routes become `host` assets. See [FUZZ.md](FUZZ.md).
 
 ---
 
@@ -891,7 +897,7 @@ reconforge/
 │       │   │                     # headers.py, tech.py, methods.py, crawl.py,
 │       │   │                     # screenshots.py
 │       │   ├── fuzz/             # discovery.py, backups.py, params.py,
-│       │   │                     # api.py, _shared.py (Phase 6); vhost.py,
+│       │   │                     # api.py, vhosts.py, _shared.py (Phase 6);
 │       │   │                     # graphql.py, js_parser.py planned
 │       │   ├── osint/            # github.py, documents.py, domain_intel.py,
 │       │   │                     # email.py, company.py, cloud_exposure.py
@@ -924,7 +930,7 @@ reconforge/
 │       │   └── trust.py
 │       ├── data/                 # static data (e.g. curated wordlists index)
 │       └── wordlists/            # built-in subdomains.txt, paths.txt, backups.txt,
-│                                 # params.txt, and api.txt
+│                                 # params.txt, api.txt, and vhosts.txt
 └── tests/
     ├── support.py                # deterministic fakes and builders
     ├── test_*.py                 # unit and workflow tests (flat layout)

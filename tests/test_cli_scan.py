@@ -219,6 +219,33 @@ class GraphqlHttpClient:
         return None
 
 
+class ContentTypeHttpClient:
+    """Routes responses by URL and returns a per-route content type."""
+
+    def __init__(
+        self,
+        routes: dict[str, tuple[int, bytes, str]],
+        *,
+        default: tuple[int, bytes, str] = (404, b"<h1>Not found</h1>", "text/html"),
+    ) -> None:
+        self.routes = routes
+        self.default = default
+        self.calls: list[tuple[str, str]] = []
+
+    async def request(self, method: str, url: str, **kwargs: object) -> HttpResult:
+        self.calls.append((method, url))
+        status_code, content, content_type = self.routes.get(url, self.default)
+        return HttpResult(
+            url=url,
+            status_code=status_code,
+            headers={"content-type": content_type},
+            content=content,
+        )
+
+    async def aclose(self) -> None:
+        return None
+
+
 @pytest.fixture
 def fake_dns(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(scan_commands, "DnsRecordClient", FakeDnsRecordClient)
@@ -1200,6 +1227,131 @@ def test_scan_discovers_graphql_endpoints(tmp_path: Path, monkeypatch: pytest.Mo
     assert any(b"__typename" in body for _, _, body in http.calls)
     assert any(b"__schema" in body for _, _, body in http.calls)
     assert any("reconforge-baseline-" in url for _, url, _ in http.calls)
+
+
+def test_scan_extracts_javascript_endpoints(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    env = _create_workspace(tmp_path)
+    env.update(
+        {
+            "RECONFORGE_GLOBAL_RPS": "100",
+            "RECONFORGE_PER_HOST_RPS": "100",
+            "RECONFORGE_BURST": "100",
+        }
+    )
+    page = (
+        b"<html><script src='/app.js'></script>"
+        b"<script>const users = '/api/v1/users';</script></html>"
+    )
+    http = ContentTypeHttpClient(
+        {
+            "https://example.com/": (200, page, "text/html"),
+            "https://example.com/app.js": (
+                200,
+                b"const orders = '/api/v1/orders';",
+                "application/javascript",
+            ),
+        }
+    )
+    monkeypatch.setattr(scan_commands, "build_scoped_client", lambda *args, **kwargs: http)
+    monkeypatch.setattr(
+        scan_commands,
+        "DnsAddressResolver",
+        lambda **kwargs: FakeResolver({"example.com": ["93.184.216.34"]}),
+    )
+    profile = tmp_path / "fuzz-js.yml"
+    profile.write_text(
+        "version: 1\n"
+        "name: fuzz-js\n"
+        "description: Extract endpoint references from one page and script.\n"
+        "modules: [fuzz.js]\n"
+        "options:\n"
+        "  fuzz.js:\n"
+        "    max_pages: 1\n"
+        "    max_scripts: 3\n"
+        "    concurrency: 1\n"
+        "requires_authorization: true\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        ["--json", "scan", "example.com", "--profile", str(profile), "--authorized"],
+        env=env,
+    )
+
+    assert result.exit_code == 0, result.stdout + result.stderr
+    summary = json.loads(result.stdout)["scan"]
+    assert summary["status"] == "completed"
+    assert [module["module"] for module in summary["modules"]] == ["fuzz.js"]
+    assert [module["status"] for module in summary["modules"]] == ["ok"]
+    assert summary["modules"][0]["assets"] == 2
+    assert ("GET", "https://example.com/app.js") in http.calls
+    assert ("GET", "https://example.com/api/v1/users") not in http.calls
+
+
+def test_scan_recurses_into_discovered_directories(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    env = _create_workspace(tmp_path)
+    env.update(
+        {
+            "RECONFORGE_GLOBAL_RPS": "100",
+            "RECONFORGE_PER_HOST_RPS": "100",
+            "RECONFORGE_BURST": "100",
+        }
+    )
+    http = RouteAwareHttpClient(
+        {
+            "https://example.com/admin": (200, b"<h1>Admin</h1>"),
+            "https://example.com/admin/login": (200, b"<h1>Login</h1>"),
+        },
+        default=(404, b"<h1>Not found</h1>"),
+    )
+    monkeypatch.setattr(scan_commands, "build_scoped_client", lambda *args, **kwargs: http)
+    monkeypatch.setattr(
+        scan_commands,
+        "DnsAddressResolver",
+        lambda **kwargs: FakeResolver({"example.com": ["93.184.216.34"]}),
+    )
+    words = tmp_path / "paths.txt"
+    words.write_text("admin\nlogin\n", encoding="utf-8")
+    profile = tmp_path / "fuzz-recursive.yml"
+    profile.write_text(
+        "version: 1\n"
+        "name: fuzz-recursive\n"
+        "description: Recurse one level into a discovered directory.\n"
+        "modules: [fuzz.recursive]\n"
+        "options:\n"
+        "  fuzz.recursive:\n"
+        f"    wordlist: {json.dumps(str(words))}\n"
+        "    include_bundled: false\n"
+        "    max_depth: 1\n"
+        "    max_directories: 3\n"
+        "    max_candidates: 10\n"
+        "    baseline_samples: 2\n"
+        "    concurrency: 1\n"
+        "requires_authorization: true\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        ["--json", "scan", "example.com", "--profile", str(profile), "--authorized"],
+        env=env,
+    )
+
+    assert result.exit_code == 0, result.stdout + result.stderr
+    summary = json.loads(result.stdout)["scan"]
+    assert summary["status"] == "completed"
+    assert [module["module"] for module in summary["modules"]] == ["fuzz.recursive"]
+    assert [module["status"] for module in summary["modules"]] == ["ok"]
+    assert summary["modules"][0]["assets"] == 2
+    assert ("GET", "https://example.com/admin") in http.calls
+    assert ("GET", "https://example.com/admin/login") in http.calls
 
 
 def test_scan_captures_screenshots_after_http_probe(

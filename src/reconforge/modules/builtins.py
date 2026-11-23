@@ -22,7 +22,9 @@ from reconforge.modules.fuzz.api import FuzzApiModule
 from reconforge.modules.fuzz.backups import FuzzBackupsModule
 from reconforge.modules.fuzz.discovery import FuzzDiscoveryModule
 from reconforge.modules.fuzz.graphql import FuzzGraphqlModule
+from reconforge.modules.fuzz.javascript import FuzzJavaScriptModule
 from reconforge.modules.fuzz.params import FuzzParamsModule
+from reconforge.modules.fuzz.recursive import FuzzRecursiveModule
 from reconforge.modules.fuzz.vhosts import FuzzVhostsModule
 from reconforge.modules.passive.asn import AsnLookupModule
 from reconforge.modules.passive.certificates import CertificateTransparencyModule
@@ -59,7 +61,9 @@ BUILTIN_MODULES: tuple[type[BaseModule[Any]], ...] = (
     FuzzBackupsModule,
     FuzzDiscoveryModule,
     FuzzGraphqlModule,
+    FuzzJavaScriptModule,
     FuzzParamsModule,
+    FuzzRecursiveModule,
     FuzzVhostsModule,
     IpIntelModule,
     MailPostureModule,

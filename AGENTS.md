@@ -247,7 +247,7 @@ A change is done only when all of the following are true:
   `net.browser`/`net.browser_impl`. Unit and CLI integration coverage keep the
   suite offline through fake resolvers, connectors, and browsers. Verified on WSL
   Ubuntu with Python 3.12.16.
-- **Phase 6 (in progress):** `fuzz.discovery` performs bounded directory and file
+- **Phase 6 (complete):** `fuzz.discovery` performs bounded directory and file
   discovery over in-scope web seeds, with a bundled path wordlist, operator
   wordlists, extension expansion, per-seed random baseline calibration, and
   soft-404 filtering based on status, content type, length tolerance, body
@@ -281,9 +281,16 @@ A change is done only when all of the following are true:
   JSON. Opt-in introspection sends one bounded `__schema` query per endpoint and
   records query, mutation, and subscription type names, type and directive counts,
   and bounded type names without invoking any query field or mutation.
-  JavaScript-endpoint and recursive discovery modules are **not implemented**.
-- The remaining fuzzing modules, OSINT, reporting, and broader active
-  reconnaissance modules do not exist yet. Do not claim otherwise.
+  `fuzz.js` collects scripts from bounded in-scope pages and direct script assets,
+  applies static regular expressions to quoted absolute and root-relative
+  references, never executes JavaScript, discards static and template-route
+  references, and emits in-scope `url` assets. `fuzz.recursive` repeats the
+  bounded path wordlist one directory level at a time, accepts only
+  directory-like responses as new seeds, and enforces depth, directory, and
+  total-candidate caps. Unit and CLI integration coverage keeps the suite offline
+  through fake HTTP clients.
+- The remaining OSINT, reporting, and broader active reconnaissance modules do
+  not exist yet. Do not claim otherwise.
 
 See `docs/ROADMAP.md` for the full sequence and `docs/ARCHITECTURE.md` for the
 design the implementation must follow.

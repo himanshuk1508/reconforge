@@ -511,8 +511,8 @@ finally block. Playwright is an optional extra; absence returns the `NoBrowser`
 sentinel and the module skips cleanly. Captures are bounded to 5 MiB and emitted
 as base64 `document` assets.
 
-Content discovery (Phase 6) is implemented by `fuzz.discovery` and
-`fuzz.backups`. `fuzz.discovery` derives seed directories from in-scope `url`
+Content discovery (Phase 6) is implemented by the eight `fuzz` modules.
+`fuzz.discovery` derives seed directories from in-scope `url`
 assets (or falls back to the target root), sends `baseline_samples` requests for
 random paths per seed, and profiles status, content-type family, length, body
 digest, and body tokens. Candidate requests are `GET` only, bounded by candidate
@@ -549,7 +549,17 @@ endpoint paths with one read-only `__typename` query, requiring `POST` in the
 scope file and a stable random-path baseline per seed. It accepts only
 GraphQL-shaped JSON, emits `POST <url>` endpoint assets, and optionally sends one
 bounded introspection query per endpoint; introspection results are summarised
-for evidence and never used to send application queries. See [FUZZ.md](FUZZ.md).
+for evidence and never used to send application queries. `fuzz.js` collects
+script URLs from bounded in-scope pages and direct script assets, fetches each
+body once through the shared client with hard byte caps, and applies static
+regular expressions to quoted absolute and root-relative references. It never
+executes JavaScript, discards static asset and template-route references, checks
+every resulting URL against scope, and emits `url` assets with their source
+scripts. `fuzz.recursive` reuses the baseline probe path across directory levels:
+it probes the wordlist under the current seeds, accepts only directory-like
+responses (HTML/text pages or redirects whose last path segment has no dot) as
+new seeds, and stops at the depth, directory, and total-candidate caps. See
+[FUZZ.md](FUZZ.md).
 
 ---
 
@@ -903,7 +913,8 @@ reconforge/
 │       │   │                     # screenshots.py
 │       │   ├── fuzz/             # discovery.py, backups.py, params.py,
 │       │   │                     # api.py, vhosts.py, graphql.py,
-│       │   │                     # _shared.py (Phase 6); js_parser.py planned
+│       │   │                     # javascript.py, recursive.py, _shared.py
+│       │   │                     # (Phase 6)
 │       │   ├── osint/            # github.py, documents.py, domain_intel.py,
 │       │   │                     # email.py, company.py, cloud_exposure.py
 │       │   └── vuln/             # nuclei.py, cve_lookup.py, correlation.py

@@ -12,7 +12,7 @@ ReconForge is free and open source. It requires no paid subscriptions, no cloud
 account, and no proprietary services. Optional integrations with well-known
 reconnaissance tools are supported but never mandatory.
 
-> **Project status: Phase 6 — fuzzing and content discovery (in progress).**
+> **Project status: Phase 6 — fuzzing and content discovery (complete).**
 > Phase 1 delivered configuration, logging, scope enforcement, the shared
 > HTTP/DNS layer, domain models, and the `version`, `doctor`, and `config`
 > commands. Phase 2 added SQLite storage with migrations, workspaces, profile
@@ -54,8 +54,10 @@ reconnaissance tools are supported but never mandatory.
 > connection to a validated literal, and reports routes that differ from a stable
 > target baseline and a random control Host. `fuzz.graphql` probes bounded
 > GraphQL endpoint paths with a read-only `__typename` query and can opt in to one
-> safe schema introspection request per endpoint. JavaScript-endpoint and
-> recursive fuzzing, OSINT, and reporting remain planned; see
+> safe schema introspection request per endpoint. `fuzz.js` extracts endpoint
+> references from bounded pages and script bodies without executing JavaScript,
+> and `fuzz.recursive` repeats bounded path discovery across capped directory
+> levels. Phase 6 is complete; OSINT and reporting remain planned; see
 > [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What works today
@@ -93,6 +95,8 @@ reconforge scan example.com -m fuzz.params --authorized
 reconforge scan example.com -m fuzz.api --authorized
 reconforge scan example.com -m fuzz.vhosts --authorized
 reconforge scan example.com -m fuzz.graphql --authorized
+reconforge scan example.com -m fuzz.js --authorized
+reconforge scan example.com -m fuzz.recursive --authorized
 ```
 
 The CLI exposes environment/configuration inspection, workspace lifecycle, the
@@ -103,8 +107,9 @@ HTTP probing, TLS posture analysis, network-free security header analysis,
 scoped technology fingerprinting, scope-limited HTTP method checks, a bounded
 same-scope crawler, bounded content discovery with soft-404 calibration,
 bounded backup-file discovery, query-parameter discovery with baseline and
-control comparison, virtual-host discovery, and GraphQL endpoint detection with
-opt-in introspection. The remaining fuzzing modules, OSINT, reporting, and
+control comparison, virtual-host discovery, GraphQL endpoint detection with
+opt-in introspection, static JavaScript endpoint extraction, and recursive
+directory discovery. OSINT, reporting, and
 `workspace export` remain planned. See [docs/PASSIVE.md](docs/PASSIVE.md) for the passive modules,
 [docs/SUBDOMAINS.md](docs/SUBDOMAINS.md) for subdomain discovery, wildcard
 filtering, permutations, recursion, merge, and alive checks,
@@ -163,7 +168,7 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the full security model.
 | Subdomains, future | standalone permutation/validation modules and shard-level resumption | Backlog |
 | Active recon | bounded TCP connect port scanning, conservative port-map/TLS/HTTP service identification, single-request HTTP probing with titles, curated headers, and response hashes, TLS certificate/protocol/expiry analysis, network-free security header analysis, scoped technology fingerprinting, scope-limited method checks, a bounded same-scope crawler, and optional Playwright screenshots | Phase 5 complete |
 | Active recon, future | authenticated sessions, full-page and video capture | Backlog |
-| Fuzzing | directory and file discovery with wordlists, extensions, and soft-404 calibration; bounded backup-file discovery with sibling and common-name generation; query-parameter discovery with stable baselines and random controls; Swagger/OpenAPI document detection with declared-endpoint recording; Host-header virtual-host discovery pinned to a validated target address; GraphQL endpoint detection with opt-in safe introspection; JavaScript endpoints, recursive discovery | In progress (Phase 6) |
+| Fuzzing | directory and file discovery with wordlists, extensions, and soft-404 calibration; bounded backup-file discovery with sibling and common-name generation; query-parameter discovery with stable baselines and random controls; Swagger/OpenAPI document detection with declared-endpoint recording; Host-header virtual-host discovery pinned to a validated target address; GraphQL endpoint detection with opt-in safe introspection; static JavaScript endpoint extraction; recursive discovery with depth, directory, and candidate caps | Phase 6 complete |
 | OSINT | GitHub public data, document metadata, domain/email/company intelligence, historical assets, cloud exposure indicators | Planned (Phase 7) |
 | Vulnerability intel | Nuclei integration, CVE lookup, exposure correlation, configuration analysis | Planned (Phase 7) |
 | Reporting | JSON, Markdown, HTML, CSV; scan comparison | Planned (Phase 8) |
@@ -171,9 +176,8 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the full security model.
 | Plugins | versioned module manifest, entry-point discovery, explicit trust | Planned (Phase 9) |
 
 The foundation, storage, passive-recon, subdomain, active-recon,
-TCP port-scanning, `fuzz.discovery`, `fuzz.backups`, `fuzz.params`, `fuzz.api`,
-`fuzz.vhosts`, and `fuzz.graphql` rows are implemented. Every other row above
-remains planned and is not a feature claim.
+TCP port-scanning, and all eight `fuzz` rows are implemented. Every other row
+above remains planned and is not a feature claim.
 
 ---
 

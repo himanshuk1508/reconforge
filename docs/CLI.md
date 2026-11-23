@@ -7,8 +7,10 @@ connect port scanner, conservative service identification, bounded HTTP
 probing, TLS posture analysis, network-free security header analysis, scoped
 technology fingerprinting, scope-limited HTTP method checks, bounded same-scope
 crawling, optional scope-guarded screenshots, bounded content discovery,
-backup-file discovery, and query-parameter discovery with baseline and control
-comparison are available; the remaining fuzzing modules, OSINT, reporting, and
+backup-file discovery, query-parameter discovery with baseline and control
+comparison, API document detection, virtual-host discovery, GraphQL endpoint
+detection with opt-in introspection, static JavaScript endpoint extraction, and
+recursive directory discovery are available; OSINT, reporting, and
 `workspace export` remain planned.
 
 The entry point is the `reconforge` console script:
@@ -270,6 +272,8 @@ reconforge scan example.com -m fuzz.params --authorized
 reconforge scan example.com -m fuzz.api --authorized
 reconforge scan example.com -m fuzz.vhosts --authorized
 reconforge scan example.com -m fuzz.graphql --authorized
+reconforge scan example.com -m fuzz.js --authorized
+reconforge scan example.com -m fuzz.recursive --authorized
 reconforge scan example.com --profile standard --authorized
 reconforge scan --resume scan_abc123
 ```
@@ -280,8 +284,9 @@ network-free `subdomain.merge` pass but does not run DNS brute force. Select
 force. `subdomain.alive`, `active.ports`, `active.services`, `active.http`,
 `active.tls`, `active.headers`, `active.tech`, `active.methods`,
 `active.crawl`, `active.screenshots`, `fuzz.discovery`, `fuzz.backups`,
-`fuzz.params`, `fuzz.api`, `fuzz.vhosts`, and `fuzz.graphql` are active modules,
-so selecting any of them requires `--authorized`; `subdomain.merge` needs no
+`fuzz.params`, `fuzz.api`, `fuzz.vhosts`, `fuzz.graphql`, `fuzz.js`, and
+`fuzz.recursive` are active modules, so selecting any of them requires
+`--authorized`; `subdomain.merge` needs no
 authorization because it performs no network work. `active.ports` scans
 the target and earlier in-scope host assets for open TCP ports. `active.services`
 declares `active.ports` as a dependency, consumes its `service` assets, and
@@ -323,8 +328,13 @@ scope and TLS SNI, and reports only routes that differ from a stable target
 baseline and a random control Host. `fuzz.graphql` probes bounded GraphQL
 endpoint paths with one read-only `__typename` query, requires `POST` in the
 scope file, filters a random-path baseline, and can opt in to one safe schema
-introspection request per detected endpoint. See [FUZZ.md](FUZZ.md)
-for bounds, wordlist format, and soft-404 behaviour.
+introspection request per detected endpoint. `fuzz.js` collects scripts from
+bounded in-scope pages and script assets, extracts quoted absolute and
+root-relative endpoint references with static regular expressions, and never
+executes JavaScript. `fuzz.recursive` repeats the bounded path wordlist one
+directory level at a time, accepting only directory-like hits as new seeds and
+stopping at the configured depth, directory, and candidate caps. See
+[FUZZ.md](FUZZ.md) for bounds, wordlist format, and soft-404 behaviour.
 
 ## Exit codes
 
@@ -345,12 +355,9 @@ with `1` when a check fails; `scan` maps its final status to `0`, `4`, `1`, or
 
 Implemented now: `version`, `doctor`, `config show|validate|paths`,
 `workspace create|list|show|current|use|update|remove`, and `scan` with
-thirty built-in modules: eleven Phase 3 passive modules, four subdomain
-modules, nine Phase 5 active modules, and the Phase 6 `fuzz.discovery`,
-`fuzz.backups`, `fuzz.params`, `fuzz.api`, `fuzz.vhosts`, and `fuzz.graphql`
-modules.
+thirty-two built-in modules: eleven Phase 3 passive modules, four subdomain
+modules, nine Phase 5 active modules, and the eight Phase 6 `fuzz` modules.
 
 Not implemented yet: standalone subdomain permutation/validation modules,
-well-known-path technology probes, the remaining Phase 6 fuzzing modules
-(JavaScript endpoints, recursion), `osint`, `report`, and `workspace export`.
+well-known-path technology probes, `osint`, `report`, and `workspace export`.
 The help output intentionally describes only the available surface.

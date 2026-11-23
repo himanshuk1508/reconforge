@@ -263,7 +263,7 @@ deferred. See [ACTIVE.md](ACTIVE.md).
 
 ---
 
-## Phase 6 — Fuzzing and content discovery
+## Phase 6 — Fuzzing and content discovery (complete)
 
 **Goal:** repeatable discovery with low false positives.
 
@@ -280,8 +280,8 @@ Deliverables:
   `fuzz.api`.
 - [x] GraphQL endpoint detection and safe introspection (opt-in) —
   `fuzz.graphql`.
-- [ ] JavaScript endpoint extraction (static analysis only).
-- [ ] Recursive discovery with depth/page caps.
+- [x] JavaScript endpoint extraction (static analysis only) — `fuzz.js`.
+- [x] Recursive discovery with depth/page caps — `fuzz.recursive`.
 - [x] Response comparison: per-seed baseline calibration, status/size/body
   fingerprint and token-similarity filtering, and soft-404 detection —
   `fuzz.discovery`. Simhash-style comparison and per-host caching remain open.
@@ -290,7 +290,9 @@ Deliverables:
 server; hard caps prevent runaway recursion; scope checks cover vhost hostnames
 and discovered URLs.
 
-**Status:** in progress, verified on WSL Ubuntu with Python 3.12.16.
+**Status:** complete, verified on WSL Ubuntu with Python 3.12.16. Unit and CLI
+integration tests use offline fake HTTP clients and deterministic resolvers; no
+live target was contacted.
 `fuzz.discovery` implements bounded path discovery with a bundled wordlist,
 operator wordlists, extension expansion, random baseline calibration, and
 soft-404 filtering. It emits `url` assets for confirmed hits, requires
@@ -314,8 +316,13 @@ probes bounded GraphQL endpoint paths with one read-only `__typename` query,
 requires `POST` in the scope file, calibrates a random-path baseline per seed,
 accepts only GraphQL-shaped JSON, and optionally sends one bounded introspection
 query per endpoint to record the schema shape without invoking a query field or
-mutation. JavaScript-endpoint and recursive discovery modules are not
-implemented. See [FUZZ.md](FUZZ.md).
+mutation. `fuzz.js` statically parses bounded pages and script bodies collected
+through the scope-checked client, never executes JavaScript, and emits in-scope
+`url` assets for endpoint references while discarding static assets and template
+routes. `fuzz.recursive` extends path discovery one directory level at a time,
+using the same baseline calibration, accepting only directory-like responses as
+new seeds, and enforcing depth, directory, and total-candidate caps. See
+[FUZZ.md](FUZZ.md).
 
 ---
 

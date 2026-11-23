@@ -5,9 +5,10 @@ false-positive rates. Like any active phase, every module requires a confirmed
 scope file and the `--authorized` CLI flag, and every request is re-checked by
 the scope guard.
 
-Phase 6 is **in progress**. `fuzz.discovery`, `fuzz.backups`, `fuzz.params`,
-`fuzz.api`, `fuzz.vhosts`, and `fuzz.graphql` are implemented. JavaScript-endpoint
-and recursive discovery modules are not implemented yet.
+Phase 6 is **complete**. `fuzz.discovery`, `fuzz.backups`, `fuzz.params`,
+`fuzz.api`, `fuzz.vhosts`, `fuzz.graphql`, `fuzz.js`, and `fuzz.recursive` are
+implemented. No fuzzing module executes JavaScript or sends a state-changing
+request outside an explicitly allowed method.
 
 | Slug | Name | Target traffic | Status |
 | --- | --- | --- | --- |
@@ -17,6 +18,8 @@ and recursive discovery modules are not implemented yet.
 | `fuzz.api` | API and schema discovery | Bounded `GET` requests for documentation paths | Implemented |
 | `fuzz.vhosts` | Virtual-host discovery | Bounded `GET` requests with varying `Host` headers pinned to a validated address | Implemented |
 | `fuzz.graphql` | GraphQL endpoint discovery | One read-only `POST` per candidate, plus opt-in schema introspection | Implemented |
+| `fuzz.js` | JavaScript endpoint extraction | Bounded `GET` requests for pages and scripts; no JavaScript execution | Implemented |
+| `fuzz.recursive` | Recursive directory discovery | Bounded wordlist probing across capped directory levels | Implemented |
 
 ---
 
@@ -454,6 +457,152 @@ mandatory. When `POST` is absent the module skips without sending a request.
 
 ---
 
+## `fuzz.js`
+
+A static-analysis pass that never executes JavaScript. It seeds from the in-scope
+`url` assets inside the target tree. URLs whose path ends in `.js`/`.mjs` or whose
+content type advertises JavaScript are fetched directly; every other page is
+fetched once and parsed for external `<script src>` references and bounded inline
+`<script>` blocks. When no URL assets exist, collection starts at the target root.
+
+Reference extraction applies bounded regular expressions to the script text and
+accepts only quoted absolute URLs and root-relative paths. The following are
+discarded:
+
+- static media and asset suffixes (`.png`, `.css`, `.woff2`, `.zip`, `.map`, and
+  similar) and common static prefixes (`/static/js/`, `/_next/static/`, `/dist/`);
+- template expressions and traversals containing `{`, `}`, `${`, `..`, or `\`;
+- parameterised route segments that start with `:`;
+- references outside the authorized scope.
+
+Confirmed references become `url` assets with `source: fuzz.js`,
+`from_javascript: true`, `endpoint_reference: true`, the script they came from,
+and up to ten source scripts. The module never evaluates, transforms, or executes
+script content, and it never submits a form or sends a non-`GET` request.
+
+### Configuration
+
+| Key | Default | Bounds | Meaning |
+| --- | --- | --- | --- |
+| `max_pages` | `5` | 1–25 | In-scope pages parsed for script references. |
+| `max_scripts` | `25` | 1–200 | Distinct script bodies fetched and parsed. |
+| `max_extracted` | `500` | 1–10000 | Endpoint references retained per run. |
+| `max_script_bytes` | `1048576` | 4096–4194304 | Script bytes read per body. |
+| `max_html_bytes` | `524288` | 4096–4194304 | HTML bytes parsed per page. |
+| `max_inline_bytes` | `262144` | 4096–1048576 | Inline script bytes parsed across all pages. |
+| `include_inline` | `true` | boolean | Parse inline `<script>` blocks as well as external scripts. |
+| `concurrency` | `5` | 1–25 | Concurrent page and script requests. |
+| `max_redirects` | `1` | 0–3 | Redirect hops followed while collecting scripts. |
+
+### Metrics and findings
+
+The module records `pages`, `page_requests`, `page_failures`, `scripts`,
+`script_requests`, `script_failures`, `inline_scripts`, `references`,
+`endpoints`, `out_of_scope`, `errors`, and `truncated`. Each reference emits one
+`url` asset. When at least one reference is found, it emits one `fuzz.js` finding
+with `info` severity and medium confidence, listing a bounded sample of endpoints
+and their source scripts.
+
+### Example
+
+```yaml
+version: 1
+name: lab-js
+description: Extract endpoint references from lab pages and scripts.
+modules: [fuzz.js]
+options:
+  fuzz.js:
+    max_pages: 3
+    max_scripts: 10
+    include_inline: true
+    concurrency: 3
+requires_authorization: true
+```
+
+```bash
+reconforge scan example.com --profile lab-js.yml --authorized
+```
+
+---
+
+## `fuzz.recursive`
+
+Extends wordlist probing one directory level at a time. It seeds from the
+directory of each in-scope `url` asset (or the target root), then probes the
+bundled or operator path list under every current seed with the same random
+baseline calibration used by the other fuzz modules.
+
+After each level, a confirmed response becomes a new seed for the next level only
+when it looks like a directory:
+
+1. the status is interesting and it survived soft-404 filtering;
+2. a `200` response has an HTML or text content type;
+3. the last path segment has no dot, so files such as `app.js` or `data.json` are
+   never treated as directories.
+
+A redirect response is accepted as a directory hint without following it. Each
+level records baselines for its own seeds, and every child seed is re-checked
+against the scope matcher before it is queued.
+
+Recursion is capped three ways: `max_depth` levels below the seeds (`0` probes
+only the seeds), `max_directories` total directory seeds, and `max_candidates`
+total seed/path probes across every level. The per-level word budget is the
+remaining candidate budget divided across the current seeds, so a single seed
+cannot consume the whole run. Reaching any cap sets `truncated`.
+
+### Configuration
+
+| Key | Default | Bounds | Meaning |
+| --- | --- | --- | --- |
+| `wordlist` | `null` | path string | Optional operator path list; merged after the bundled list. |
+| `include_bundled` | `true` | boolean | Include the bundled path list. |
+| `max_depth` | `1` | 0–3 | Directory levels probed below the seeds. |
+| `max_directories` | `10` | 1–50 | Distinct directory seeds visited per run. |
+| `max_candidates` | `500` | 1–5000 | Seed/path probes across every level. |
+| `concurrency` | `5` | 1–25 | Concurrent candidate requests per level. |
+| `baseline_samples` | `2` | 2–5 | Random baseline requests per seed and level. |
+| `similarity_threshold` | `0.95` | 0.5–1.0 | Token-set Jaccard score that marks a soft-404. |
+| `max_redirects` | `0` | 0–3 | Redirect hops followed for candidate requests. |
+| `max_body_bytes` | `65536` | 4096–1048576 | Body bytes profiled per response. |
+
+At least one of `include_bundled` or `wordlist` must be enabled. The bundled list
+is `src/reconforge/wordlists/paths.txt`, shared with `fuzz.discovery`. Entries are
+normalised to safe relative paths; absolute paths, traversal segments, query
+strings, and unusual characters are discarded.
+
+### Metrics and findings
+
+The module records `seeds`, `directories`, `levels`, `candidates`, `requests`,
+`baseline_requests`, `baseline_failures`, `discovered`, `soft_404`, `not_found`,
+`failed`, `skipped_seeds`, `out_of_scope`, `errors`, and `truncated`. Each
+discovery emits one `url` asset with `source: fuzz.recursive`, its seed and
+candidate, and response metadata. When at least one path is found, it emits one
+`fuzz.recursive` finding with `info` severity and medium confidence. Detection is
+an observation, not proof of a vulnerability.
+
+### Example
+
+```yaml
+version: 1
+name: lab-recursive
+description: Recurse two levels under known lab directories.
+modules: [fuzz.recursive]
+options:
+  fuzz.recursive:
+    include_bundled: true
+    max_depth: 2
+    max_directories: 6
+    max_candidates: 150
+    concurrency: 3
+requires_authorization: true
+```
+
+```bash
+reconforge scan example.com --profile lab-recursive.yml --authorized
+```
+
+---
+
 ## `fuzz.vhosts`
 
 A bounded virtual-host pass. It does not resolve or contact each candidate name;
@@ -549,6 +698,6 @@ discovery first so known host assets are available:
 reconforge scan 192.0.2.10 -m fuzz.vhosts --authorized
 ```
 
-The built-in `deep` profile includes all six fuzz modules because it selects the
-`fuzz` category. `safe` and `standard` do not, so fuzzing is always an explicit
-choice.
+The built-in `deep` profile includes all eight fuzz modules because it selects
+the `fuzz` category. `safe` and `standard` do not, so fuzzing is always an
+explicit choice.

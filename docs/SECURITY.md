@@ -174,7 +174,7 @@ before comparison.
 | Response body cap | 10 MiB | Yes |
 | Subprocess timeout | Per-tool, default 300 s | Yes |
 | Crawl depth/pages | 2 / 500 | Yes |
-| Fuzz recursion | Not implemented | No |
+| Fuzz recursion | 3 levels / 50 directories / 5000 candidates | Yes |
 | Data retention | Keep until deleted | Yes (Phase 8) |
 | Telemetry | None | Not available |
 

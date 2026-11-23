@@ -6,8 +6,8 @@ scope file and the `--authorized` CLI flag, and every request is re-checked by
 the scope guard.
 
 Phase 6 is **in progress**. `fuzz.discovery`, `fuzz.backups`, `fuzz.params`,
-`fuzz.api`, and `fuzz.vhosts` are implemented. GraphQL, JavaScript-endpoint, and
-recursive discovery modules are not implemented yet.
+`fuzz.api`, `fuzz.vhosts`, and `fuzz.graphql` are implemented. JavaScript-endpoint
+and recursive discovery modules are not implemented yet.
 
 | Slug | Name | Target traffic | Status |
 | --- | --- | --- | --- |
@@ -16,6 +16,7 @@ recursive discovery modules are not implemented yet.
 | `fuzz.params` | Parameter discovery | Baseline, random control, and one `GET` per candidate name | Implemented |
 | `fuzz.api` | API and schema discovery | Bounded `GET` requests for documentation paths | Implemented |
 | `fuzz.vhosts` | Virtual-host discovery | Bounded `GET` requests with varying `Host` headers pinned to a validated address | Implemented |
+| `fuzz.graphql` | GraphQL endpoint discovery | One read-only `POST` per candidate, plus opt-in schema introspection | Implemented |
 
 ---
 
@@ -357,6 +358,102 @@ reconforge scan example.com --profile lab-api.yml --authorized
 
 ---
 
+## `fuzz.graphql`
+
+A bounded GraphQL endpoint pass. It requires `POST` in the scope file because
+GraphQL detection sends a JSON request body; only read-only operations are sent,
+and the scope matcher plus shared client re-check every request. The module seeds
+from in-scope `url` assets (probing the directory each URL belongs to) or the
+target root, then tries a bundled or operator list of endpoint paths.
+
+For each seed it records `baseline_samples` `POST` responses to random paths
+using the same detection query, and proceeds only when the baseline is stable.
+Each candidate then receives one read-only `{ __typename }` query. A response is
+accepted only when:
+
+1. its status is 2xx or 400 (a common status for GraphQL errors);
+2. it differs from the calibrated baseline;
+3. it is GraphQL-shaped: a JSON `data` object with a non-empty `__typename`, a
+   GraphQL response media type, or a structured `errors` array that names
+   GraphQL, introspection, or an unknown query field.
+
+Unrelated JSON, HTML pages, oversized bodies, and catch-all responses are
+rejected. Confirmed endpoints become `POST <url>` `endpoint` assets. No mutation,
+query field, or argument is invoked.
+
+### Introspection
+
+Schema introspection is opt-in (`introspect: true`). When enabled, the module
+sends the bounded `ReconForgeIntrospection` query once per detected endpoint,
+capped by `max_introspections`, and records the query, mutation, and subscription
+type names, type and directive counts, and up to `max_types` type names. The
+schema is never used to build or send application queries. A server that refuses
+introspection is recorded as `disabled`; an unreadable response is `invalid`.
+Redirects are not followed by default.
+
+### Configuration
+
+| Key | Default | Bounds | Meaning |
+| --- | --- | --- | --- |
+| `wordlist` | `null` | path string | Optional operator endpoint paths; merged after the bundled list. |
+| `include_bundled` | `true` | boolean | Include the bundled GraphQL path list. |
+| `max_candidates` | `50` | 1–20000 | Seed/path pairs probed in total. |
+| `max_seeds` | `3` | 1–20 | In-scope seed directories probed. |
+| `max_introspections` | `10` | 1–50 | Detected endpoints introspected when enabled. |
+| `concurrency` | `5` | 1–25 | Concurrent requests. |
+| `baseline_samples` | `2` | 2–5 | Random-path `POST` baselines per seed. |
+| `similarity_threshold` | `0.95` | 0.5–1.0 | Token-set Jaccard score that treats a response as unchanged. |
+| `introspect` | `false` | boolean | Send one safe introspection query per detected endpoint. |
+| `max_types` | `200` | 1–2000 | Type names retained from an introspection response. |
+| `max_redirects` | `0` | 0–3 | Redirects followed for a candidate request. |
+| `max_body_bytes` | `65536` | 4096–1048576 | Body bytes profiled per response. |
+| `max_document_bytes` | `524288` | 4096–4194304 | Body bytes parsed as GraphQL JSON. |
+
+At least one of `include_bundled` or `wordlist` must be enabled. The bundled list
+lives at `src/reconforge/wordlists/graphql.txt`. Lines starting with `#` are
+ignored, and entries are normalised to safe relative paths under each seed.
+
+### Metrics and findings
+
+The module records `seeds`, `baseline_requests`, `baseline_failures`,
+`candidates`, `requests`, `detected`, `soft_404`, `not_found`, `invalid`,
+`oversized`, `failed`, `unstable`, `skipped_seeds`, `introspection_requests`,
+`introspection_failed`, `introspected`, `introspection_disabled`,
+`introspection_invalid`, `introspections_truncated`, `errors`, and `truncated`.
+Each endpoint emits one `endpoint` asset with `source: fuzz.graphql`,
+`method: POST`, `graphql: true`, the detection evidence and `__typename` value,
+response metadata, and an `introspection` state. When at least one endpoint is
+found, the module emits one `fuzz.graphql` finding with `info` severity and high
+confidence. Its evidence lists the endpoints and the bounded introspection
+summary. Detection is an observation, not proof of a vulnerability.
+
+### Example
+
+```yaml
+version: 1
+name: lab-graphql
+description: Detect and cautiously introspect an authorized GraphQL endpoint.
+modules: [fuzz.graphql]
+options:
+  fuzz.graphql:
+    include_bundled: true
+    max_candidates: 20
+    max_seeds: 1
+    concurrency: 2
+    introspect: true
+    max_types: 100
+requires_authorization: true
+```
+
+```bash
+reconforge scan example.com --profile lab-graphql.yml --authorized
+```
+
+The scope file must include `POST` in `allow.methods`, and `--authorized` is
+mandatory. When `POST` is absent the module skips without sending a request.
+
+---
+
 ## `fuzz.vhosts`
 
 A bounded virtual-host pass. It does not resolve or contact each candidate name;
@@ -452,6 +549,6 @@ discovery first so known host assets are available:
 reconforge scan 192.0.2.10 -m fuzz.vhosts --authorized
 ```
 
-The built-in `deep` profile includes all five fuzz modules because it selects the
+The built-in `deep` profile includes all six fuzz modules because it selects the
 `fuzz` category. `safe` and `standard` do not, so fuzzing is always an explicit
 choice.

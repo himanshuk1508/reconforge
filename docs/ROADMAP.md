@@ -278,7 +278,8 @@ Deliverables:
   `fuzz.vhosts`.
 - [x] API discovery and Swagger/OpenAPI document detection and parsing —
   `fuzz.api`.
-- [ ] GraphQL endpoint detection and safe introspection (opt-in).
+- [x] GraphQL endpoint detection and safe introspection (opt-in) —
+  `fuzz.graphql`.
 - [ ] JavaScript endpoint extraction (static analysis only).
 - [ ] Recursive discovery with depth/page caps.
 - [x] Response comparison: per-seed baseline calibration, status/size/body
@@ -308,9 +309,13 @@ without requesting any declared endpoint. `fuzz.vhosts` varies the `Host` header
 against an address the target actually resolves to, pins every connection to a
 validated literal while keeping the logical URL authoritative for scope and TLS
 SNI, calibrates against a stable target baseline and one random control Host, and
-emits `host` assets for Host-header routes that differ from both. GraphQL,
-JavaScript-endpoint, and recursive discovery modules are not implemented. See
-[FUZZ.md](FUZZ.md).
+emits `host` assets for Host-header routes that differ from both. `fuzz.graphql`
+probes bounded GraphQL endpoint paths with one read-only `__typename` query,
+requires `POST` in the scope file, calibrates a random-path baseline per seed,
+accepts only GraphQL-shaped JSON, and optionally sends one bounded introspection
+query per endpoint to record the schema shape without invoking a query field or
+mutation. JavaScript-endpoint and recursive discovery modules are not
+implemented. See [FUZZ.md](FUZZ.md).
 
 ---
 

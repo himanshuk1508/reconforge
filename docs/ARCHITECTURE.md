@@ -544,7 +544,12 @@ TCP connection to a validated literal but keeps the target URL authoritative for
 the scope matcher, rate limiter, `Host` default, and TLS SNI; the guard verifies
 the pinned literal is one of the target's resolved addresses. A stable baseline
 with the real Host and one random control Host filter default pages, and
-confirmed routes become `host` assets. See [FUZZ.md](FUZZ.md).
+confirmed routes become `host` assets. `fuzz.graphql` probes bounded GraphQL
+endpoint paths with one read-only `__typename` query, requiring `POST` in the
+scope file and a stable random-path baseline per seed. It accepts only
+GraphQL-shaped JSON, emits `POST <url>` endpoint assets, and optionally sends one
+bounded introspection query per endpoint; introspection results are summarised
+for evidence and never used to send application queries. See [FUZZ.md](FUZZ.md).
 
 ---
 
@@ -897,8 +902,8 @@ reconforge/
 │       │   │                     # headers.py, tech.py, methods.py, crawl.py,
 │       │   │                     # screenshots.py
 │       │   ├── fuzz/             # discovery.py, backups.py, params.py,
-│       │   │                     # api.py, vhosts.py, _shared.py (Phase 6);
-│       │   │                     # graphql.py, js_parser.py planned
+│       │   │                     # api.py, vhosts.py, graphql.py,
+│       │   │                     # _shared.py (Phase 6); js_parser.py planned
 │       │   ├── osint/            # github.py, documents.py, domain_intel.py,
 │       │   │                     # email.py, company.py, cloud_exposure.py
 │       │   └── vuln/             # nuclei.py, cve_lookup.py, correlation.py
@@ -930,7 +935,7 @@ reconforge/
 │       │   └── trust.py
 │       ├── data/                 # static data (e.g. curated wordlists index)
 │       └── wordlists/            # built-in subdomains.txt, paths.txt, backups.txt,
-│                                 # params.txt, api.txt, and vhosts.txt
+│                                 # params.txt, api.txt, vhosts.txt, and graphql.txt
 └── tests/
     ├── support.py                # deterministic fakes and builders
     ├── test_*.py                 # unit and workflow tests (flat layout)

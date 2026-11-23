@@ -269,6 +269,7 @@ reconforge scan example.com -m fuzz.backups --authorized
 reconforge scan example.com -m fuzz.params --authorized
 reconforge scan example.com -m fuzz.api --authorized
 reconforge scan example.com -m fuzz.vhosts --authorized
+reconforge scan example.com -m fuzz.graphql --authorized
 reconforge scan example.com --profile standard --authorized
 reconforge scan --resume scan_abc123
 ```
@@ -279,9 +280,9 @@ network-free `subdomain.merge` pass but does not run DNS brute force. Select
 force. `subdomain.alive`, `active.ports`, `active.services`, `active.http`,
 `active.tls`, `active.headers`, `active.tech`, `active.methods`,
 `active.crawl`, `active.screenshots`, `fuzz.discovery`, `fuzz.backups`,
-`fuzz.params`, `fuzz.api`, and `fuzz.vhosts` are active modules, so selecting any
-of them requires `--authorized`; `subdomain.merge` needs no authorization because
-it performs no network work. `active.ports` scans
+`fuzz.params`, `fuzz.api`, `fuzz.vhosts`, and `fuzz.graphql` are active modules,
+so selecting any of them requires `--authorized`; `subdomain.merge` needs no
+authorization because it performs no network work. `active.ports` scans
 the target and earlier in-scope host assets for open TCP ports. `active.services`
 declares `active.ports` as a dependency, consumes its `service` assets, and
 identifies them through a port map, one HTTP `HEAD`, and a TLS handshake; when no
@@ -319,7 +320,10 @@ endpoints as `endpoint` assets without requesting them. `fuzz.vhosts` varies the
 `Host` header against an address the target actually resolves to, pins every
 connection to a validated literal while keeping the target URL authoritative for
 scope and TLS SNI, and reports only routes that differ from a stable target
-baseline and a random control Host. See [FUZZ.md](FUZZ.md)
+baseline and a random control Host. `fuzz.graphql` probes bounded GraphQL
+endpoint paths with one read-only `__typename` query, requires `POST` in the
+scope file, filters a random-path baseline, and can opt in to one safe schema
+introspection request per detected endpoint. See [FUZZ.md](FUZZ.md)
 for bounds, wordlist format, and soft-404 behaviour.
 
 ## Exit codes
@@ -341,12 +345,12 @@ with `1` when a check fails; `scan` maps its final status to `0`, `4`, `1`, or
 
 Implemented now: `version`, `doctor`, `config show|validate|paths`,
 `workspace create|list|show|current|use|update|remove`, and `scan` with
-twenty-nine built-in modules: eleven Phase 3 passive modules, four subdomain
+thirty built-in modules: eleven Phase 3 passive modules, four subdomain
 modules, nine Phase 5 active modules, and the Phase 6 `fuzz.discovery`,
-`fuzz.backups`, `fuzz.params`, `fuzz.api`, and `fuzz.vhosts` modules.
+`fuzz.backups`, `fuzz.params`, `fuzz.api`, `fuzz.vhosts`, and `fuzz.graphql`
+modules.
 
 Not implemented yet: standalone subdomain permutation/validation modules,
 well-known-path technology probes, the remaining Phase 6 fuzzing modules
-(GraphQL, JavaScript endpoints, recursion), `osint`, `report`, and
-`workspace export`. The help output intentionally describes only the available
-surface.
+(JavaScript endpoints, recursion), `osint`, `report`, and `workspace export`.
+The help output intentionally describes only the available surface.

@@ -275,8 +275,13 @@ A change is done only when all of the following are true:
   limiting, and TLS SNI; the guard verifies the pinned literal is one of the
   target's resolved addresses. It calibrates against a stable target baseline and
   one random control Host, emits `host` assets with `virtual_host: true`, and
-  requires authorization and `GET`. GraphQL, JavaScript-endpoint, and recursive
-  discovery modules are **not implemented**.
+  requires authorization and `GET`. `fuzz.graphql` probes bounded GraphQL endpoint
+  paths with one read-only `{ __typename }` query, requires `POST` in the scope
+  file, calibrates against random-path baselines, and accepts only GraphQL-shaped
+  JSON. Opt-in introspection sends one bounded `__schema` query per endpoint and
+  records query, mutation, and subscription type names, type and directive counts,
+  and bounded type names without invoking any query field or mutation.
+  JavaScript-endpoint and recursive discovery modules are **not implemented**.
 - The remaining fuzzing modules, OSINT, reporting, and broader active
   reconnaissance modules do not exist yet. Do not claim otherwise.
 

@@ -185,6 +185,40 @@ class RouteAwareHttpClient:
         return None
 
 
+class GraphqlHttpClient:
+    """Serves GraphQL detection and introspection responses by request body."""
+
+    def __init__(
+        self,
+        routes: dict[str, tuple[int, bytes]],
+        *,
+        schema: bytes,
+        default: tuple[int, bytes] = (404, b"not found"),
+    ) -> None:
+        self.routes = routes
+        self.schema = schema
+        self.default = default
+        self.calls: list[tuple[str, str, bytes]] = []
+
+    async def request(self, method: str, url: str, **kwargs: object) -> HttpResult:
+        content = kwargs.get("content")
+        body = content if isinstance(content, bytes) else b""
+        self.calls.append((method, url, body))
+        if b"__schema" in body:
+            status_code, response = 200, self.schema
+        else:
+            status_code, response = self.routes.get(url, self.default)
+        return HttpResult(
+            url=url,
+            status_code=status_code,
+            headers={"content-type": "application/json"},
+            content=response,
+        )
+
+    async def aclose(self) -> None:
+        return None
+
+
 @pytest.fixture
 def fake_dns(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(scan_commands, "DnsRecordClient", FakeDnsRecordClient)
@@ -1088,6 +1122,84 @@ def test_scan_discovers_virtual_hosts(tmp_path: Path, monkeypatch: pytest.Monkey
     assert all(url == "https://example.com/" for _, url, _, _ in http.calls)
     assert all(address == "93.184.216.34" for _, _, _, address in http.calls)
     assert any(host.startswith("reconforge-") for _, _, host, _ in http.calls)
+
+
+def test_scan_discovers_graphql_endpoints(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    env = _create_workspace(tmp_path, methods="GET, HEAD, POST")
+    env.update(
+        {
+            "RECONFORGE_GLOBAL_RPS": "100",
+            "RECONFORGE_PER_HOST_RPS": "100",
+            "RECONFORGE_BURST": "100",
+        }
+    )
+    schema = {
+        "data": {
+            "__schema": {
+                "queryType": {"name": "Query"},
+                "mutationType": None,
+                "subscriptionType": None,
+                "types": [
+                    {"name": "Query", "kind": "OBJECT"},
+                    {"name": "String", "kind": "SCALAR"},
+                ],
+                "directives": [],
+            }
+        }
+    }
+    http = GraphqlHttpClient(
+        {
+            "https://example.com/graphql": (
+                200,
+                b'{"data":{"__typename":"Query"}}',
+            )
+        },
+        schema=json.dumps(schema).encode(),
+    )
+    monkeypatch.setattr(scan_commands, "build_scoped_client", lambda *args, **kwargs: http)
+    monkeypatch.setattr(
+        scan_commands,
+        "DnsAddressResolver",
+        lambda **kwargs: FakeResolver({"example.com": ["93.184.216.34"]}),
+    )
+    words = tmp_path / "graphql.txt"
+    words.write_text("graphql\n", encoding="utf-8")
+    profile = tmp_path / "fuzz-graphql.yml"
+    profile.write_text(
+        "version: 1\n"
+        "name: fuzz-graphql\n"
+        "description: Probe one GraphQL path and introspect it.\n"
+        "modules: [fuzz.graphql]\n"
+        "options:\n"
+        "  fuzz.graphql:\n"
+        f"    wordlist: {json.dumps(str(words))}\n"
+        "    include_bundled: false\n"
+        "    max_candidates: 1\n"
+        "    max_seeds: 1\n"
+        "    baseline_samples: 2\n"
+        "    concurrency: 1\n"
+        "    introspect: true\n"
+        "requires_authorization: true\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        ["--json", "scan", "example.com", "--profile", str(profile), "--authorized"],
+        env=env,
+    )
+
+    assert result.exit_code == 0, result.stdout + result.stderr
+    summary = json.loads(result.stdout)["scan"]
+    assert summary["status"] == "completed"
+    assert [module["module"] for module in summary["modules"]] == ["fuzz.graphql"]
+    assert [module["status"] for module in summary["modules"]] == ["ok"]
+    assert summary["modules"][0]["assets"] == 1
+    assert all(method == "POST" for method, _, _ in http.calls)
+    assert any(url == "https://example.com/graphql" for _, url, _ in http.calls)
+    assert any(b"__typename" in body for _, _, body in http.calls)
+    assert any(b"__schema" in body for _, _, body in http.calls)
+    assert any("reconforge-baseline-" in url for _, url, _ in http.calls)
 
 
 def test_scan_captures_screenshots_after_http_probe(

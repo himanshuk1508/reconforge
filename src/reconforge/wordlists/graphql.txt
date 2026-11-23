@@ -1,0 +1,17 @@
+# Common GraphQL endpoint paths, tried under each in-scope web seed.
+graphql
+graphql/graphql
+api/graphql
+api/graphql/graphql
+v1/graphql
+api/v1/graphql
+v2/graphql
+api/v2/graphql
+gql
+api/gql
+query
+api/query
+graphql-api
+api/graphql-api
+graphql/v1
+graphql/query

@@ -21,6 +21,7 @@ from reconforge.modules.base import BaseModule
 from reconforge.modules.fuzz.api import FuzzApiModule
 from reconforge.modules.fuzz.backups import FuzzBackupsModule
 from reconforge.modules.fuzz.discovery import FuzzDiscoveryModule
+from reconforge.modules.fuzz.graphql import FuzzGraphqlModule
 from reconforge.modules.fuzz.params import FuzzParamsModule
 from reconforge.modules.fuzz.vhosts import FuzzVhostsModule
 from reconforge.modules.passive.asn import AsnLookupModule
@@ -57,6 +58,7 @@ BUILTIN_MODULES: tuple[type[BaseModule[Any]], ...] = (
     FuzzApiModule,
     FuzzBackupsModule,
     FuzzDiscoveryModule,
+    FuzzGraphqlModule,
     FuzzParamsModule,
     FuzzVhostsModule,
     IpIntelModule,

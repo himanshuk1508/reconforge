@@ -310,6 +310,24 @@ async def load_vhost_wordlist(
     )
 
 
+async def load_graphql_wordlist(
+    *,
+    include_bundled: bool,
+    path: str | None,
+    limit: int,
+) -> tuple[str, ...]:
+    """Load bundled and optional operator GraphQL endpoint paths, deduplicated in order."""
+
+    return await _load_wordlist(
+        resource_name="graphql.txt",
+        resource_label="GraphQL endpoint",
+        include_bundled=include_bundled,
+        path=path,
+        limit=limit,
+        normalizer=normalize_path,
+    )
+
+
 async def _load_wordlist(
     *,
     resource_name: str,
@@ -715,6 +733,7 @@ __all__ = [
     "join_candidate",
     "load_api_wordlist",
     "load_backup_wordlist",
+    "load_graphql_wordlist",
     "load_parameter_wordlist",
     "load_path_wordlist",
     "load_vhost_wordlist",

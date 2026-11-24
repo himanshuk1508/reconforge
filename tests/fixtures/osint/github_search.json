@@ -1,0 +1,134 @@
+{
+  "total_count": 8,
+  "incomplete_results": false,
+  "items": [
+    {
+      "full_name": "example-labs/example.com-portal",
+      "private": false,
+      "html_url": "https://github.com/example-labs/example.com-portal",
+      "description": "Customer portal for example.com",
+      "homepage": "https://portal.example-labs.test",
+      "language": "TypeScript",
+      "topics": ["security", "Security", "portal"],
+      "stargazers_count": 42,
+      "forks_count": 3,
+      "archived": false,
+      "fork": false,
+      "updated_at": "2026-01-01T00:00:00Z",
+      "owner": {
+        "login": "example-labs",
+        "type": "Organization",
+        "html_url": "https://github.com/example-labs"
+      }
+    },
+    {
+      "full_name": "analyst/example-recon-notes",
+      "private": false,
+      "html_url": "https://github.com/analyst/example-recon-notes",
+      "description": "Notes about example.com reconnaissance",
+      "homepage": "",
+      "language": "Python",
+      "topics": [],
+      "stargazers_count": 7,
+      "forks_count": 1,
+      "archived": false,
+      "fork": false,
+      "updated_at": "2025-12-01T00:00:00Z",
+      "owner": {
+        "login": "analyst",
+        "type": "User",
+        "html_url": "https://github.com/analyst"
+      }
+    },
+    {
+      "full_name": "example-labs/private-tool",
+      "private": true,
+      "html_url": "https://github.com/example-labs/private-tool",
+      "description": "Internal tool for example.com",
+      "homepage": null,
+      "language": null,
+      "topics": [],
+      "stargazers_count": 0,
+      "forks_count": 0,
+      "archived": false,
+      "fork": false,
+      "updated_at": "2025-11-01T00:00:00Z",
+      "owner": {
+        "login": "example-labs",
+        "type": "Organization",
+        "html_url": "https://github.com/example-labs"
+      }
+    },
+    {
+      "full_name": "example-labs/example.com-fork",
+      "private": false,
+      "html_url": "https://github.com/example-labs/example.com-fork",
+      "description": "Fork of the example.com portal",
+      "homepage": null,
+      "language": "TypeScript",
+      "topics": [],
+      "stargazers_count": 1,
+      "forks_count": 0,
+      "archived": false,
+      "fork": true,
+      "updated_at": "2025-10-01T00:00:00Z",
+      "owner": {
+        "login": "example-labs",
+        "type": "Organization",
+        "html_url": "https://github.com/example-labs"
+      }
+    },
+    {
+      "full_name": "example-labs/legacy-example.com",
+      "private": false,
+      "html_url": "https://github.com/example-labs/legacy-example.com",
+      "description": "Archived example.com integration",
+      "homepage": "javascript:alert(1)",
+      "language": "Go",
+      "topics": ["legacy"],
+      "stargazers_count": 2,
+      "forks_count": 0,
+      "archived": true,
+      "fork": false,
+      "updated_at": "2024-01-01T00:00:00Z",
+      "owner": {
+        "login": "example-labs",
+        "type": "Organization",
+        "html_url": "https://github.com/example-labs"
+      }
+    },
+    {
+      "full_name": "noise/unrelated",
+      "private": false,
+      "html_url": "https://github.com/noise/unrelated",
+      "description": "An unrelated project",
+      "homepage": null,
+      "language": "Rust",
+      "topics": [],
+      "stargazers_count": 9,
+      "forks_count": 2,
+      "archived": false,
+      "fork": false,
+      "updated_at": "2025-09-01T00:00:00Z",
+      "owner": {
+        "login": "noise",
+        "type": "User",
+        "html_url": "https://github.com/noise"
+      }
+    },
+    {
+      "full_name": 123,
+      "private": false
+    },
+    {
+      "full_name": "missing-flag/example.com",
+      "html_url": "https://github.com/missing-flag/example.com",
+      "description": "No public flag",
+      "owner": {
+        "login": "missing-flag",
+        "type": "Organization",
+        "html_url": "https://github.com/missing-flag"
+      }
+    }
+  ]
+}

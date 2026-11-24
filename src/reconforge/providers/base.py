@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any, ClassVar
 
 from reconforge.core.errors import ProviderError
@@ -30,9 +31,21 @@ class JsonProvider:
         allowed_hosts: frozenset[str] | None = None,
         ttl_s: float | None = None,
         timeout_s: float | None = None,
+        headers: Mapping[str, str] | None = None,
+        cache_discriminator: str | None = None,
     ) -> Any:
+        """Fetch a JSON document, caching it under the request identity.
+
+        ``cache_discriminator`` separates otherwise identical requests that use
+        different credentials or query modes. It must never contain a secret;
+        headers are deliberately excluded from the cache key.
+        """
+
         self.require_enabled()
-        key = cache_key("GET", url)
+        parts: tuple[str, ...] = ("GET", url)
+        if cache_discriminator is not None:
+            parts = (*parts, cache_discriminator)
+        key = cache_key(*parts)
         cached = await self.runtime.cache.get(self.name, key)
         if cached is not None:
             return cached
@@ -42,6 +55,7 @@ class JsonProvider:
             url,
             allowed_hosts=allowed_hosts or self.allowed_hosts,
             timeout_s=timeout_s or setting.timeout_s,
+            headers=headers,
         )
         await self.runtime.cache.put(self.name, key, payload, ttl_s or self.ttl_s)
         return payload

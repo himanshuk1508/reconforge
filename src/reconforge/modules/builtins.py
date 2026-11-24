@@ -26,6 +26,7 @@ from reconforge.modules.fuzz.javascript import FuzzJavaScriptModule
 from reconforge.modules.fuzz.params import FuzzParamsModule
 from reconforge.modules.fuzz.recursive import FuzzRecursiveModule
 from reconforge.modules.fuzz.vhosts import FuzzVhostsModule
+from reconforge.modules.osint.github import GitHubIntelModule
 from reconforge.modules.passive.asn import AsnLookupModule
 from reconforge.modules.passive.certificates import CertificateTransparencyModule
 from reconforge.modules.passive.dns_records import DnsRecordsModule
@@ -65,6 +66,7 @@ BUILTIN_MODULES: tuple[type[BaseModule[Any]], ...] = (
     FuzzParamsModule,
     FuzzRecursiveModule,
     FuzzVhostsModule,
+    GitHubIntelModule,
     IpIntelModule,
     MailPostureModule,
     ReverseDnsModule,

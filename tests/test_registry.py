@@ -161,6 +161,7 @@ def test_default_registry_contains_every_builtin_module() -> None:
         "fuzz.params",
         "fuzz.recursive",
         "fuzz.vhosts",
+        "osint.github",
         "passive.asn",
         "passive.ct",
         "passive.dns",
@@ -184,6 +185,7 @@ def test_default_registry_contains_every_builtin_module() -> None:
             ModuleCategory.SUBDOMAIN,
             ModuleCategory.ACTIVE,
             ModuleCategory.FUZZ,
+            ModuleCategory.OSINT,
         }
         expected_authorization = module.slug in {
             "active.crawl",

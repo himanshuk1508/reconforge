@@ -19,6 +19,7 @@ from reconforge.net.client import HttpResult
 from reconforge.net.dns import DnsRecord
 from reconforge.net.ports import TcpProbe, TcpState
 from reconforge.net.tls import TlsCertificate, TlsProbe
+from reconforge.providers.github import GitHubRepository
 from tests.support import FakeResolver
 
 runner = CliRunner()
@@ -358,6 +359,61 @@ def test_scan_runs_a_phase3_correlation_module(tmp_path: Path, fake_dns: None) -
     assert [module["module"] for module in summary["modules"]] == ["passive.ptr"]
     assert summary["assets"] >= 1
     assert summary["modules"][0]["status"] == "ok"
+
+
+def test_scan_runs_github_osint_without_authorization(
+    tmp_path: Path,
+    fake_dns: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from reconforge.modules.osint import github as github_module
+
+    class FakeGitHubProvider:
+        def __init__(self, runtime: object) -> None:
+            self.runtime = runtime
+
+        async def search_repositories(
+            self,
+            query: str,
+            *,
+            max_results: int = 25,
+        ) -> tuple[GitHubRepository, ...]:
+            assert query == '"example.com" in:name,description is:public'
+            return (
+                GitHubRepository(
+                    full_name="example-labs/example.com-portal",
+                    url="https://github.com/example-labs/example.com-portal",
+                    owner_login="example-labs",
+                    owner_type="Organization",
+                    owner_url="https://github.com/example-labs",
+                    description="Customer portal for example.com",
+                    homepage=None,
+                    language="TypeScript",
+                    topics=("portal",),
+                    stars=42,
+                    forks=3,
+                    archived=False,
+                    fork=False,
+                    updated_at="2026-01-01T00:00:00Z",
+                ),
+            )
+
+    monkeypatch.setattr(github_module, "GitHubProvider", FakeGitHubProvider)
+    env = _create_workspace(tmp_path)
+
+    result = runner.invoke(
+        app,
+        ["--json", "scan", "example.com", "--module", "osint.github"],
+        env=env,
+    )
+
+    assert result.exit_code == 0, result.stdout + result.stderr
+    summary = json.loads(result.stdout)["scan"]
+    assert summary["status"] == "completed"
+    assert [module["module"] for module in summary["modules"]] == ["osint.github"]
+    assert summary["modules"][0]["status"] == "ok"
+    assert summary["assets"] >= 2
+    assert summary["findings"] >= 1
 
 
 def test_scan_runs_subdomain_bruteforce_end_to_end(

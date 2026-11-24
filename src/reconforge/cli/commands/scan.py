@@ -157,6 +157,7 @@ async def _execution_context(
             http=provider_http,
             cache=StorageProviderCache(storage),
             settings=config.providers,
+            secrets=loaded.secret_store(),
         ),
     )
     try:

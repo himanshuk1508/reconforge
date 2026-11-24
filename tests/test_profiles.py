@@ -97,6 +97,7 @@ def test_safe_profile_excludes_dns_brute_force() -> None:
     safe_slugs = [module.slug for module in safe.modules]
     assert "subdomain.passive" in safe_slugs
     assert "subdomain.merge" in safe_slugs
+    assert "osint.github" in safe_slugs
     assert "subdomain.bruteforce" not in safe_slugs
     assert "subdomain.alive" not in safe_slugs
     assert "active.ports" not in safe_slugs

@@ -27,6 +27,8 @@ from reconforge.modules.fuzz.params import FuzzParamsModule
 from reconforge.modules.fuzz.recursive import FuzzRecursiveModule
 from reconforge.modules.fuzz.vhosts import FuzzVhostsModule
 from reconforge.modules.osint.github import GitHubIntelModule
+from reconforge.modules.osint.cloud import CloudIntelModule
+from reconforge.modules.osint.documents import DocumentMetadataModule
 from reconforge.modules.passive.asn import AsnLookupModule
 from reconforge.modules.passive.certificates import CertificateTransparencyModule
 from reconforge.modules.passive.dns_records import DnsRecordsModule
@@ -81,6 +83,7 @@ BUILTIN_MODULES: tuple[type[BaseModule[Any]], ...] = (
     SubdomainMergeModule,
     VulnCveModule,
     CloudIntelModule,
+    DocumentMetadataModule,
 )
 
 __all__ = ["BUILTIN_MODULES"]

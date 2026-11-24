@@ -161,6 +161,7 @@ def test_default_registry_contains_every_builtin_module() -> None:
         "fuzz.params",
         "fuzz.recursive",
         "fuzz.vhosts",
+        "osint.cloud",
         "osint.github",
         "passive.asn",
         "passive.ct",

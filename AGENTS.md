@@ -300,6 +300,10 @@ A change is done only when all of the following are true:
   `ProviderRuntime` carries an optional secret store, and `JsonProvider` accepts
   request headers and a `_before_request` pacing hook that runs only on cache
   misses. The module requires no authorization.
+- **Phase 7 (in progress), continued:** `osint.cloud` performs a similar search
+  as `osint.github` but specifically targets cloud and infrastructure-related
+  repository metadata mentioning the target domain. It uses the `cloud` provider
+  entry, supports an optional token, and records findings with confidence scoring.
 - **Phase 7 (in progress), continued:** `vuln.cve` looks up explicit CVE
   identifiers or correlates versioned `technology` assets emitted by
   `active.tech` against the NVD API 2.0. The `nvd` provider caches responses for

@@ -13,6 +13,7 @@ vulnerability-intelligence modules listed in [ROADMAP.md](ROADMAP.md) are not.
 | Slug | Name | Source | Requires network | Needs a provider | Needs authorization |
 | --- | --- | --- | --- | --- | --- |
 | `osint.github` | GitHub public intelligence | GitHub REST search API | Yes | `github` | No |
+| `osint.cloud` | Cloud public intelligence | GitHub REST search API | Yes | `cloud` | No |
 
 `osint.github` is selected by the `passive`, `standard`, and `deep` profiles
 through the `osint` category, and explicitly by `safe`. It is excluded by offline
@@ -55,6 +56,45 @@ Config keys:
 
 The module also drops results that do not contain the target text after GitHub's
 fuzzy matching, and it never returns private repositories.
+
+## `osint.cloud`
+
+Sends one repository-search query to the GitHub REST API specifically looking
+for cloud-related metadata and container registry references mentioning the
+target:
+
+```text
+"<target>" in:name,description
+```
+
+The module:
+
+- records each repository as a `url` asset;
+- emits one informational finding per repository with description, language,
+  stars, forks, and fork/archived state;
+- scores the association `medium` when the target text appears in the repository
+  name and `low` when it appears only in the description.
+
+Config keys:
+
+| Key | Default | Bounds | Meaning |
+| --- | --- | --- | --- |
+| `max_results` | `25` | `1`–`100` | Maximum repositories requested and reported. |
+| `include_forks` | `false` | boolean | Report forks instead of filtering them. |
+| `include_archived` | `true` | boolean | Report archived repositories. |
+
+### Authentication and quotas
+
+Configured similarly to `osint.github`, but using the `cloud` provider entry:
+
+```yaml
+providers:
+  cloud:
+    token_env: CLOUD_TOKEN
+```
+
+A `401`/`403` response is reported as a provider error; a `429` response
+produces a `partial` result. Provider responses are cached for six hours.
 
 ### Authentication and quotas
 

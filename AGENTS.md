@@ -298,9 +298,24 @@ A change is done only when all of the following are true:
   named by `providers.github.token_env`; authenticated and anonymous requests use
   separate cache discriminators without putting the secret in the cache key.
   `ProviderRuntime` carries an optional secret store, and `JsonProvider` accepts
-  request headers. The module requires no authorization. The remaining Phase 7
-  OSINT and vulnerability-intelligence deliverables are not implemented.
-- The remaining Phase 7 OSINT and vulnerability-intelligence modules, reporting,
+  request headers and a `_before_request` pacing hook that runs only on cache
+  misses. The module requires no authorization.
+- **Phase 7 (in progress), continued:** `vuln.cve` looks up explicit CVE
+  identifiers or correlates versioned `technology` assets emitted by
+  `active.tech` against the NVD API 2.0. The `nvd` provider caches responses for
+  24 hours, allowlists `services.nvd.nist.gov`, paces real requests at roughly
+  one every six seconds anonymously and every 0.6 seconds with an optional
+  `apiKey` resolved from `providers.nvd.token_env`, and never delays a cache hit.
+  The module builds application CPE prefixes from a small, documented
+  technology-to-CPE snapshot, requires a `vulnerable: true` CPE match with the
+  requested vendor and product before reporting a CVE, honours concrete versions
+  and NVD version ranges, and caps confidence at medium. It emits NVD detail
+  `url` assets and confidence-scored findings with CVSS, CWE, reference, and CISA
+  KEV metadata. It never contacts the target or executes an exploit and does not
+  require authorization. The remaining Phase 7 OSINT and
+  vulnerability-intelligence deliverables are not implemented.
+- The remaining Phase 7 OSINT and vulnerability-intelligence modules, Nuclei
+  integration, broader exposure correlation, configuration analysis, reporting,
   and broader active reconnaissance modules do not exist yet. Do not claim
   otherwise.
 

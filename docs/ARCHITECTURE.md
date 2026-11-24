@@ -927,7 +927,7 @@ reconforge/
 │       │   ├── osint/            # github.py (Phase 7); documents.py,
 │       │   │                     # domain_intel.py, email.py, company.py,
 │       │   │                     # cloud_exposure.py planned
-│       │   └── vuln/             # nuclei.py, cve_lookup.py, correlation.py
+│       │   └── vuln/             # cve.py (Phase 7); nuclei.py planned
 │       ├── providers/            # Phase 3, extended in Phase 7
 │       │   ├── http.py           # allowlisted provider transport
 │       │   ├── cache.py          # memory/null/SQLite TTL caches
@@ -935,6 +935,7 @@ reconforge/
 │       │   ├── base.py           # JsonProvider helper
 │       │   ├── crtsh.py / wayback.py / rdap.py / ipwhois.py
 │       │   ├── github.py         # public GitHub repository search (Phase 7)
+│       │   ├── nvd.py            # public NVD CVE search & lookup (Phase 7)
 │       ├── integrations/         # Phase 9 (contract stubs land with each module)
 │       │   ├── tools.py          # ToolRunner, detection, safe subprocess
 │       │   ├── subfinder.py / amass.py / httpx_tool.py / nmap.py

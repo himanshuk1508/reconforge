@@ -416,6 +416,60 @@ def test_scan_runs_github_osint_without_authorization(
     assert summary["findings"] >= 1
 
 
+def test_scan_runs_cve_lookup_without_authorization(
+    tmp_path: Path,
+    fake_dns: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from reconforge.modules.vuln import cve as cve_module
+    from reconforge.providers.nvd import parse_nvd_response
+
+    payload = json.loads(
+        (Path(__file__).parent / "fixtures" / "vuln" / "nvd_cve.json").read_text(encoding="utf-8")
+    )
+    record = parse_nvd_response(payload, max_results=1).cves[0]
+
+    class FakeNvdProvider:
+        def __init__(self, runtime: object) -> None:
+            self.runtime = runtime
+
+        async def lookup_cve(self, cve_id: str):
+            assert cve_id == "CVE-2021-44228"
+            return record
+
+        async def search_cpe(self, cpe: str, *, max_results: int = 50):
+            raise AssertionError("no CPE query was expected")
+
+    monkeypatch.setattr(cve_module, "NvdProvider", FakeNvdProvider)
+    env = _create_workspace(tmp_path)
+    profile = tmp_path / "cve-profile.yml"
+    profile.write_text(
+        "version: 1\n"
+        "name: cve-integration\n"
+        "description: Look up one CVE.\n"
+        "modules: [vuln.cve]\n"
+        "options:\n"
+        "  vuln.cve:\n"
+        "    cve_ids: [CVE-2021-44228]\n"
+        "requires_authorization: false\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        ["--json", "scan", "example.com", "--profile", str(profile)],
+        env=env,
+    )
+
+    assert result.exit_code == 0, result.stdout + result.stderr
+    summary = json.loads(result.stdout)["scan"]
+    assert summary["status"] == "completed"
+    assert [module["module"] for module in summary["modules"]] == ["vuln.cve"]
+    assert summary["modules"][0]["status"] == "ok"
+    assert summary["assets"] >= 1
+    assert summary["findings"] >= 1
+
+
 def test_scan_runs_subdomain_bruteforce_end_to_end(
     tmp_path: Path,
     fake_dns: None,

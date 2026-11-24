@@ -60,8 +60,11 @@ reconnaissance tools are supported but never mandatory.
 > levels. Phase 6 is complete. Phase 7 begins with `osint.github`, which sends one
 > cached public repository search to GitHub and records repository URLs,
 > organization owners, and confidence-scored informational findings without
-> contacting the target or downloading repository content. The remaining OSINT
-> and vulnerability-intelligence modules and reporting remain planned; see
+> contacting the target or downloading repository content. `vuln.cve` then looks
+> up explicit CVE identifiers or correlates versioned `active.tech` detections
+> with the NVD API, requires a vulnerable CPE match before reporting a CVE, and
+> never executes an exploit. The remaining OSINT and vulnerability-intelligence
+> modules and reporting remain planned; see
 > [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What works today
@@ -92,6 +95,7 @@ reconforge scan example.com -m active.ports -m active.services -m active.http --
 reconforge scan example.com -m active.ports -m active.services -m active.tls --authorized
 reconforge scan example.com -m active.ports -m active.services -m active.http -m active.headers --authorized
 reconforge scan example.com -m active.ports -m active.services -m active.http -m active.tech --authorized
+reconforge scan example.com -m active.tech -m vuln.cve --authorized
 reconforge scan example.com -m active.ports -m active.services -m active.http -m active.methods --authorized
 reconforge scan example.com -m active.ports -m active.services -m active.http -m active.crawl --authorized
 reconforge scan example.com -m fuzz.discovery --authorized
@@ -115,9 +119,10 @@ bounded backup-file discovery, query-parameter discovery with baseline and
 control comparison, virtual-host discovery, GraphQL endpoint detection with
 opt-in introspection, static JavaScript endpoint extraction, recursive
 directory discovery, and public GitHub repository intelligence. The remaining
-OSINT, vulnerability intelligence, reporting, and
+OSINT, vulnerability intelligence beyond CVE lookup, reporting, and
 `workspace export` remain planned. See [docs/PASSIVE.md](docs/PASSIVE.md) for the passive modules,
 [docs/OSINT.md](docs/OSINT.md) for GitHub intelligence,
+[docs/VULN.md](docs/VULN.md) for CVE lookup and technology correlation,
 [docs/SUBDOMAINS.md](docs/SUBDOMAINS.md) for subdomain discovery, wildcard
 filtering, permutations, recursion, merge, and alive checks,
 [docs/ACTIVE.md](docs/ACTIVE.md) for active reconnaissance, port scanning,
@@ -178,14 +183,15 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the full security model.
 | Fuzzing | directory and file discovery with wordlists, extensions, and soft-404 calibration; bounded backup-file discovery with sibling and common-name generation; query-parameter discovery with stable baselines and random controls; Swagger/OpenAPI document detection with declared-endpoint recording; Host-header virtual-host discovery pinned to a validated target address; GraphQL endpoint detection with opt-in safe introspection; static JavaScript endpoint extraction; recursive discovery with depth, directory, and candidate caps | Phase 6 complete |
 | OSINT | public GitHub repository search with optional token, public-only metadata, repository URL and organization assets, and confidence-scored informational findings | Phase 7 in progress |
 | OSINT, future | document metadata, domain/email/company intelligence, historical assets, cloud exposure indicators | Planned (Phase 7) |
-| Vulnerability intel | Nuclei integration, CVE lookup, exposure correlation, configuration analysis | Planned (Phase 7) |
+| Vulnerability intel | NVD CVE lookup with caching and pacing, optional API key, explicit CVE/CPE support, versioned technology correlation with vulnerable-CPE filtering, and CISA KEV metadata | Phase 7 in progress |
+| Vulnerability intel, future | Nuclei integration, broader exposure correlation, configuration analysis | Planned (Phase 7) |
 | Reporting | JSON, Markdown, HTML, CSV; scan comparison | Planned (Phase 8) |
 | Integrations | Subfinder, Amass, HTTPX, Nmap, Naabu, FFUF, Nuclei | Planned (Phase 9) |
 | Plugins | versioned module manifest, entry-point discovery, explicit trust | Planned (Phase 9) |
 
 The foundation, storage, passive-recon, subdomain, active-recon,
-TCP port-scanning, `fuzz`, and `osint.github` rows are implemented. Every other
-row above remains planned and is not a feature claim.
+TCP port-scanning, `fuzz`, `osint.github`, and `vuln.cve` rows are implemented.
+Every other row above remains planned and is not a feature claim.
 
 ---
 
@@ -220,6 +226,7 @@ reconforge workspace create acme --scope scope.yml --authorization-ref TICKET-42
 reconforge scan acme.example --module passive.dns
 reconforge scan acme.example --module passive.ct --module passive.wayback
 reconforge scan acme.example --module osint.github
+reconforge scan acme.example -m active.tech -m vuln.cve --authorized
 reconforge subdomains --workspace acme --domain acme.example --bruteforce  # planned
 reconforge active    --workspace acme --authorized            # planned
 reconforge report    --workspace acme --format html --output report.html  # planned

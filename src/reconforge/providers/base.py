@@ -24,6 +24,13 @@ class JsonProvider:
         if not self.runtime.enabled(self.name):
             raise ProviderError(f"provider {self.name} is disabled")
 
+    async def _before_request(self) -> None:
+        """Hook called after a cache miss and before the HTTP request.
+
+        Adapters with provider-specific pacing override this. It deliberately
+        runs only on a cache miss so cached results never pay the delay.
+        """
+
     async def fetch_json(
         self,
         url: str,
@@ -50,6 +57,7 @@ class JsonProvider:
         if cached is not None:
             return cached
 
+        await self._before_request()
         setting = self.runtime.setting(self.name)
         payload = await self.runtime.http.get_json(
             url,

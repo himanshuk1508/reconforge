@@ -134,6 +134,8 @@ providers:
     enabled: true
   github:
     token_env: GITHUB_TOKEN
+  nvd:
+    token_env: NVD_API_KEY
   shodan:
     enabled: true
     token_env: SHODAN_TOKEN
@@ -146,13 +148,18 @@ providers:
 | `token_env` | string or null | `null` | Upper-case environment variable name. |
 | `timeout_s` | number | `10.0` | `0.1`–`300` |
 
-Providers used by the current passive, subdomain, and OSINT modules are `crtsh`,
-`wayback`, `rdap`, `ipwhois`, and `github`. Only `github` has an optional token;
-none requires a key. Disabling a provider makes its module return `skipped`
-instead of attempting a request; both `passive.ct` and `subdomain.passive` use
-`crtsh`, both `passive.wayback` and `subdomain.passive` use `wayback`, and
-`osint.github` uses `github`. Team Cymru ASN data is read over DNS, so it has no
-provider entry.
+Providers used by the current passive, subdomain, OSINT, and vulnerability
+modules are `crtsh`, `wayback`, `rdap`, `ipwhois`, `github`, and `nvd`. Only
+`github` and `nvd` accept an optional token; none requires a key. Disabling a
+provider makes its module return `skipped` instead of attempting a request; both
+`passive.ct` and `subdomain.passive` use `crtsh`, both `passive.wayback` and
+`subdomain.passive` use `wayback`, `osint.github` uses `github`, and `vuln.cve`
+uses `nvd`. Team Cymru ASN data is read over DNS, so it has no provider entry.
+
+The `nvd` provider caches responses for 24 hours and paces real requests at
+roughly one every six seconds anonymously, or one every 0.6 seconds when
+`NVD_API_KEY` is present. Cache hits are never delayed. The key is sent in the
+`apiKey` request header, never in the URL, cache key, logs, database, or reports.
 
 At runtime `SecretStore` resolves the value from the environment. It is never
 written to configuration output, logs, the database, or reports.

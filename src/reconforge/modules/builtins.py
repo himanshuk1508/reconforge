@@ -42,6 +42,7 @@ from reconforge.modules.subdomains.alive import AliveCheckModule
 from reconforge.modules.subdomains.bruteforce import BruteForceModule
 from reconforge.modules.subdomains.merge import SubdomainMergeModule
 from reconforge.modules.subdomains.passive import PassiveSubdomainsModule
+from reconforge.modules.vuln.cve import VulnCveModule
 
 BUILTIN_MODULES: tuple[type[BaseModule[Any]], ...] = (
     ActiveCrawlModule,
@@ -77,6 +78,7 @@ BUILTIN_MODULES: tuple[type[BaseModule[Any]], ...] = (
     BruteForceModule,
     PassiveSubdomainsModule,
     SubdomainMergeModule,
+    VulnCveModule,
 )
 
 __all__ = ["BUILTIN_MODULES"]

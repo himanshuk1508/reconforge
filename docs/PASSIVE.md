@@ -27,9 +27,9 @@ declares.
 All eleven modules are registered by `core.registry.default_registry()` and are
 selected by the built-in `passive` and `safe` profiles.
 
-Phase 7 adds `osint.github` to the same provider-backed family, but it is not a
-passive-DNS module; see [OSINT.md](OSINT.md) for its query, token, and privacy
-behaviour.
+Phase 7 adds `osint.github` and `vuln.cve` to the same provider-backed family,
+but neither is a passive-DNS module; see [OSINT.md](OSINT.md) and
+[VULN.md](VULN.md) for their queries, credentials, pacing, and privacy behaviour.
 
 ### `passive.dns`
 

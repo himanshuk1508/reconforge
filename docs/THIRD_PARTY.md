@@ -101,8 +101,8 @@ Important notes:
 ReconForge queries public, free sources such as RDAP registries, Certificate
 Transparency logs, the Internet Archive Wayback Machine, Team Cymru's IP-to-ASN
 DNS service, the ipwho.is geolocation API, public DNS, and optionally the GitHub
-API and NVD. These services have their own terms of use, rate limits, and
-privacy policies. ReconForge:
+API and the NIST National Vulnerability Database (NVD) API 2.0. These services
+have their own terms of use, rate limits, and privacy policies. ReconForge:
 
 - identifies itself with a descriptive User-Agent where the service permits it;
 - caches responses and respects documented rate limits;
@@ -112,7 +112,7 @@ privacy policies. ReconForge:
 
 Operators are responsible for complying with each provider's terms. The
 implemented sources, their quotas, and their privacy implications are documented
-in [PASSIVE.md](PASSIVE.md) and [OSINT.md](OSINT.md).
+in [PASSIVE.md](PASSIVE.md), [OSINT.md](OSINT.md), and [VULN.md](VULN.md).
 
 ---
 

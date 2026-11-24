@@ -334,8 +334,11 @@ new seeds, and enforcing depth, directory, and total-candidate caps. See
 [OSINT.md](OSINT.md). It sends one bounded, cached repository-search query to the
 GitHub REST API, reports only explicitly public repository metadata, separates
 authenticated and anonymous cache entries, and never contacts the target or
-downloads repository content. The remaining deliverables below are not
-implemented.
+downloads repository content. `vuln.cve` is implemented and documented in
+[VULN.md](VULN.md). It looks up explicit CVE identifiers or correlates versioned
+`active.tech` detections through the NVD API 2.0, requires a vulnerable CPE match
+for the requested vendor and product, scores correlations conservatively, and
+never executes an exploit. The remaining deliverables below are not implemented.
 
 Deliverables:
 
@@ -348,8 +351,8 @@ Deliverables:
   read-only metadata only).
 - [ ] Nuclei integration: run user-supplied templates against authorized targets,
   parse JSONL, never auto-exploit; template source and digest logged.
-- [ ] CVE lookup via a free source (NVD API or equivalent) with caching.
-- [ ] Correlation of technologies/versions with known exposures, clearly marked as
+- [x] CVE lookup via a free source (NVD API or equivalent) with caching.
+- [x] Correlation of technologies/versions with known exposures, clearly marked as
   potential and confidence-scored.
 - [ ] Configuration analysis findings (missing headers, weak TLS, exposed files).
 

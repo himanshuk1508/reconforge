@@ -9,9 +9,10 @@ technology fingerprinting, scope-limited HTTP method checks, bounded same-scope
 crawling, optional scope-guarded screenshots, bounded content discovery,
 backup-file discovery, query-parameter discovery with baseline and control
 comparison, API document detection, virtual-host discovery, GraphQL endpoint
-detection with opt-in introspection, static JavaScript endpoint extraction, and
-recursive directory discovery are available; OSINT, reporting, and
-`workspace export` remain planned.
+detection with opt-in introspection, static JavaScript endpoint extraction,
+recursive directory discovery, public GitHub repository intelligence, and NVD CVE
+lookup with versioned technology correlation are available; the remaining OSINT,
+reporting, and `workspace export` remain planned.
 
 The entry point is the `reconforge` console script:
 
@@ -265,6 +266,7 @@ reconforge scan example.com -m active.ports -m active.services -m active.http --
 reconforge scan example.com -m active.ports -m active.services -m active.tls --authorized
 reconforge scan example.com -m active.ports -m active.services -m active.http -m active.headers --authorized
 reconforge scan example.com -m active.ports -m active.services -m active.http -m active.tech --authorized
+reconforge scan example.com -m active.tech -m vuln.cve --authorized
 reconforge scan example.com -m active.ports -m active.services -m active.http -m active.methods --authorized
 reconforge scan example.com -m active.ports -m active.services -m active.http -m active.crawl --authorized
 reconforge scan example.com -m active.ports -m active.services -m active.http -m active.screenshots --authorized
@@ -288,9 +290,14 @@ to opt in to brute force. `subdomain.alive`, `active.ports`, `active.services`,
 `active.crawl`, `active.screenshots`, `fuzz.discovery`, `fuzz.backups`,
 `fuzz.params`, `fuzz.api`, `fuzz.vhosts`, `fuzz.graphql`, `fuzz.js`, and
 `fuzz.recursive` are active modules, so selecting any of them requires
-`--authorized`; `subdomain.merge` and `osint.github` need no authorization
-because they perform no target requests. `osint.github` sends one cached public
-repository search to GitHub and never downloads repository content.
+`--authorized`; `subdomain.merge`, `osint.github`, and `vuln.cve` need no
+authorization because they perform no target requests. `osint.github` sends one
+cached public repository search to GitHub and never downloads repository content.
+`vuln.cve` reads explicit `cve_ids`/`cpes` from a profile or correlates the
+versioned `technology` assets emitted by `active.tech` through the NVD API; it
+never contacts the target or executes an exploit. Selecting `active.tech` and
+`vuln.cve` together still requires `--authorized` because `active.tech` sends
+requests to the target.
 `active.ports` scans the target and earlier in-scope host assets for open TCP
 ports. `active.services`
 declares `active.ports` as a dependency, consumes its `service` assets, and

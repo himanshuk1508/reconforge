@@ -109,10 +109,15 @@ reconforge --json scan example.com --module osint.github
 The workspace scope still decides whether a discovered GitHub URL is stored as
 in scope, and scope never widens automatically.
 
+## Related vulnerability intelligence
+
+`vuln.cve` uses the same provider transport but queries the NIST NVD API rather
+than GitHub. It is documented separately in [VULN.md](VULN.md).
+
 ## Not implemented yet
 
 The following Phase 7 capabilities are planned and are **not** available:
 document metadata extraction, domain/email/company intelligence, historical asset
-correlation, opt-in cloud exposure indicators, Nuclei integration, CVE lookup,
-technology-to-CVE correlation, and configuration analysis findings. See
+correlation, opt-in cloud exposure indicators, Nuclei integration, broader
+exposure correlation, and configuration analysis findings. See
 [ROADMAP.md](ROADMAP.md).

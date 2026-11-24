@@ -177,6 +177,7 @@ def test_default_registry_contains_every_builtin_module() -> None:
         "subdomain.bruteforce",
         "subdomain.merge",
         "subdomain.passive",
+        "vuln.cve",
     ]
     for module in registry.all():
         assert module.contract_errors() == ()
@@ -186,6 +187,7 @@ def test_default_registry_contains_every_builtin_module() -> None:
             ModuleCategory.ACTIVE,
             ModuleCategory.FUZZ,
             ModuleCategory.OSINT,
+            ModuleCategory.VULN,
         }
         expected_authorization = module.slug in {
             "active.crawl",

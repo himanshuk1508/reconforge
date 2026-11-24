@@ -198,8 +198,9 @@ If the slug does not exist, the command fails instead of silently falling back.
 ## `reconforge scan`
 
 Runs a profile inside the selected workspace and persists the results. Passive
-modules are described in [PASSIVE.md](PASSIVE.md); subdomain modules are
-described in [SUBDOMAINS.md](SUBDOMAINS.md); active modules are described in
+modules are described in [PASSIVE.md](PASSIVE.md); OSINT modules are described
+in [OSINT.md](OSINT.md); subdomain modules are described in
+[SUBDOMAINS.md](SUBDOMAINS.md); active modules are described in
 [ACTIVE.md](ACTIVE.md); fuzzing and content discovery are described in
 [FUZZ.md](FUZZ.md).
 
@@ -252,6 +253,7 @@ Examples:
 reconforge scan example.com
 reconforge scan example.com --module passive.dns
 reconforge scan example.com --module passive.ct --module passive.wayback
+reconforge scan example.com --module osint.github
 reconforge --json scan example.com --module passive.rdap
 reconforge scan example.com --module subdomain.passive
 reconforge scan example.com --module subdomain.bruteforce
@@ -278,17 +280,19 @@ reconforge scan example.com --profile standard --authorized
 reconforge scan --resume scan_abc123
 ```
 
-`safe` (the default profile) runs passive modules, `subdomain.passive`, and the
-network-free `subdomain.merge` pass but does not run DNS brute force. Select
-`standard`/`deep` or pass `--module subdomain.bruteforce` to opt in to brute
-force. `subdomain.alive`, `active.ports`, `active.services`, `active.http`,
-`active.tls`, `active.headers`, `active.tech`, `active.methods`,
+`safe` (the default profile) runs passive modules, `osint.github`,
+`subdomain.passive`, and the network-free `subdomain.merge` pass but does not run
+DNS brute force. Select `standard`/`deep` or pass `--module subdomain.bruteforce`
+to opt in to brute force. `subdomain.alive`, `active.ports`, `active.services`,
+`active.http`, `active.tls`, `active.headers`, `active.tech`, `active.methods`,
 `active.crawl`, `active.screenshots`, `fuzz.discovery`, `fuzz.backups`,
 `fuzz.params`, `fuzz.api`, `fuzz.vhosts`, `fuzz.graphql`, `fuzz.js`, and
 `fuzz.recursive` are active modules, so selecting any of them requires
-`--authorized`; `subdomain.merge` needs no
-authorization because it performs no network work. `active.ports` scans
-the target and earlier in-scope host assets for open TCP ports. `active.services`
+`--authorized`; `subdomain.merge` and `osint.github` need no authorization
+because they perform no target requests. `osint.github` sends one cached public
+repository search to GitHub and never downloads repository content.
+`active.ports` scans the target and earlier in-scope host assets for open TCP
+ports. `active.services`
 declares `active.ports` as a dependency, consumes its `service` assets, and
 identifies them through a port map, one HTTP `HEAD`, and a TLS handshake; when no
 port-scan assets are available it runs its own bounded connect scan. `active.http` declares `active.services` as
@@ -355,9 +359,11 @@ with `1` when a check fails; `scan` maps its final status to `0`, `4`, `1`, or
 
 Implemented now: `version`, `doctor`, `config show|validate|paths`,
 `workspace create|list|show|current|use|update|remove`, and `scan` with
-thirty-two built-in modules: eleven Phase 3 passive modules, four subdomain
-modules, nine Phase 5 active modules, and the eight Phase 6 `fuzz` modules.
+thirty-three built-in modules: eleven Phase 3 passive modules, one Phase 7 OSINT
+module, four subdomain modules, nine Phase 5 active modules, and the eight
+Phase 6 `fuzz` modules.
 
 Not implemented yet: standalone subdomain permutation/validation modules,
-well-known-path technology probes, `osint`, `report`, and `workspace export`.
+well-known-path technology probes, the remaining OSINT and
+vulnerability-intelligence modules, `report`, and `workspace export`.
 The help output intentionally describes only the available surface.

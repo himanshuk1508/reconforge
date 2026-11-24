@@ -112,7 +112,7 @@ privacy policies. ReconForge:
 
 Operators are responsible for complying with each provider's terms. The
 implemented sources, their quotas, and their privacy implications are documented
-in [PASSIVE.md](PASSIVE.md).
+in [PASSIVE.md](PASSIVE.md) and [OSINT.md](OSINT.md).
 
 ---
 

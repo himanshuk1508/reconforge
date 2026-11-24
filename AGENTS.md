@@ -289,8 +289,20 @@ A change is done only when all of the following are true:
   directory-like responses as new seeds, and enforces depth, directory, and
   total-candidate caps. Unit and CLI integration coverage keeps the suite offline
   through fake HTTP clients.
-- The remaining OSINT, reporting, and broader active reconnaissance modules do
-  not exist yet. Do not claim otherwise.
+- **Phase 7 (in progress):** `osint.github` sends one bounded, cached repository
+  search to the GitHub REST API (`api.github.com`), keeps only explicitly public
+  metadata, and emits repository `url` assets, `organization` assets for
+  organization owners, and confidence-scored informational findings. It never
+  contacts the target, clones or downloads a repository, or executes code. An
+  optional token is resolved through `SecretStore` from the environment variable
+  named by `providers.github.token_env`; authenticated and anonymous requests use
+  separate cache discriminators without putting the secret in the cache key.
+  `ProviderRuntime` carries an optional secret store, and `JsonProvider` accepts
+  request headers. The module requires no authorization. The remaining Phase 7
+  OSINT and vulnerability-intelligence deliverables are not implemented.
+- The remaining Phase 7 OSINT and vulnerability-intelligence modules, reporting,
+  and broader active reconnaissance modules do not exist yet. Do not claim
+  otherwise.
 
 See `docs/ROADMAP.md` for the full sequence and `docs/ARCHITECTURE.md` for the
 design the implementation must follow.

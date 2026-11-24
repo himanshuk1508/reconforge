@@ -12,7 +12,7 @@ ReconForge is free and open source. It requires no paid subscriptions, no cloud
 account, and no proprietary services. Optional integrations with well-known
 reconnaissance tools are supported but never mandatory.
 
-> **Project status: Phase 6 — fuzzing and content discovery (complete).**
+> **Project status: Phase 7 — OSINT and vulnerability intelligence (in progress).**
 > Phase 1 delivered configuration, logging, scope enforcement, the shared
 > HTTP/DNS layer, domain models, and the `version`, `doctor`, and `config`
 > commands. Phase 2 added SQLite storage with migrations, workspaces, profile
@@ -57,7 +57,11 @@ reconnaissance tools are supported but never mandatory.
 > safe schema introspection request per endpoint. `fuzz.js` extracts endpoint
 > references from bounded pages and script bodies without executing JavaScript,
 > and `fuzz.recursive` repeats bounded path discovery across capped directory
-> levels. Phase 6 is complete; OSINT and reporting remain planned; see
+> levels. Phase 6 is complete. Phase 7 begins with `osint.github`, which sends one
+> cached public repository search to GitHub and records repository URLs,
+> organization owners, and confidence-scored informational findings without
+> contacting the target or downloading repository content. The remaining OSINT
+> and vulnerability-intelligence modules and reporting remain planned; see
 > [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What works today
@@ -77,6 +81,7 @@ reconforge workspace update acme-lab --scope new-scope.yml
 reconforge workspace remove acme-lab
 reconforge scan example.com
 reconforge scan example.com --module passive.dns
+reconforge scan example.com --module osint.github
 reconforge --json scan example.com --module passive.ct
 reconforge scan example.com --module subdomain.passive
 reconforge scan example.com --module subdomain.bruteforce
@@ -108,9 +113,11 @@ scoped technology fingerprinting, scope-limited HTTP method checks, a bounded
 same-scope crawler, bounded content discovery with soft-404 calibration,
 bounded backup-file discovery, query-parameter discovery with baseline and
 control comparison, virtual-host discovery, GraphQL endpoint detection with
-opt-in introspection, static JavaScript endpoint extraction, and recursive
-directory discovery. OSINT, reporting, and
+opt-in introspection, static JavaScript endpoint extraction, recursive
+directory discovery, and public GitHub repository intelligence. The remaining
+OSINT, vulnerability intelligence, reporting, and
 `workspace export` remain planned. See [docs/PASSIVE.md](docs/PASSIVE.md) for the passive modules,
+[docs/OSINT.md](docs/OSINT.md) for GitHub intelligence,
 [docs/SUBDOMAINS.md](docs/SUBDOMAINS.md) for subdomain discovery, wildcard
 filtering, permutations, recursion, merge, and alive checks,
 [docs/ACTIVE.md](docs/ACTIVE.md) for active reconnaissance, port scanning,
@@ -169,15 +176,16 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the full security model.
 | Active recon | bounded TCP connect port scanning, conservative port-map/TLS/HTTP service identification, single-request HTTP probing with titles, curated headers, and response hashes, TLS certificate/protocol/expiry analysis, network-free security header analysis, scoped technology fingerprinting, scope-limited method checks, a bounded same-scope crawler, and optional Playwright screenshots | Phase 5 complete |
 | Active recon, future | authenticated sessions, full-page and video capture | Backlog |
 | Fuzzing | directory and file discovery with wordlists, extensions, and soft-404 calibration; bounded backup-file discovery with sibling and common-name generation; query-parameter discovery with stable baselines and random controls; Swagger/OpenAPI document detection with declared-endpoint recording; Host-header virtual-host discovery pinned to a validated target address; GraphQL endpoint detection with opt-in safe introspection; static JavaScript endpoint extraction; recursive discovery with depth, directory, and candidate caps | Phase 6 complete |
-| OSINT | GitHub public data, document metadata, domain/email/company intelligence, historical assets, cloud exposure indicators | Planned (Phase 7) |
+| OSINT | public GitHub repository search with optional token, public-only metadata, repository URL and organization assets, and confidence-scored informational findings | Phase 7 in progress |
+| OSINT, future | document metadata, domain/email/company intelligence, historical assets, cloud exposure indicators | Planned (Phase 7) |
 | Vulnerability intel | Nuclei integration, CVE lookup, exposure correlation, configuration analysis | Planned (Phase 7) |
 | Reporting | JSON, Markdown, HTML, CSV; scan comparison | Planned (Phase 8) |
 | Integrations | Subfinder, Amass, HTTPX, Nmap, Naabu, FFUF, Nuclei | Planned (Phase 9) |
 | Plugins | versioned module manifest, entry-point discovery, explicit trust | Planned (Phase 9) |
 
 The foundation, storage, passive-recon, subdomain, active-recon,
-TCP port-scanning, and all eight `fuzz` rows are implemented. Every other row
-above remains planned and is not a feature claim.
+TCP port-scanning, `fuzz`, and `osint.github` rows are implemented. Every other
+row above remains planned and is not a feature claim.
 
 ---
 
@@ -211,6 +219,7 @@ Example of the scanning workflow (workspace and passive scan steps work today):
 reconforge workspace create acme --scope scope.yml --authorization-ref TICKET-42
 reconforge scan acme.example --module passive.dns
 reconforge scan acme.example --module passive.ct --module passive.wayback
+reconforge scan acme.example --module osint.github
 reconforge subdomains --workspace acme --domain acme.example --bruteforce  # planned
 reconforge active    --workspace acme --authorized            # planned
 reconforge report    --workspace acme --format html --output report.html  # planned
@@ -278,6 +287,7 @@ Screenshots stay disabled until `browser.enabled: true` (or
 | [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | Configuration schema, environment variables, paths, scope policy |
 | [docs/WORKSPACES.md](docs/WORKSPACES.md) | Workspace lifecycle, files, selection, and scope updates |
 | [docs/PASSIVE.md](docs/PASSIVE.md) | Passive modules, provider behavior, data sources, and quotas |
+| [docs/OSINT.md](docs/OSINT.md) | Public GitHub intelligence, optional token, and OSINT limits |
 | [docs/SUBDOMAINS.md](docs/SUBDOMAINS.md) | Subdomain aggregation, brute force, wildcard filtering, and limits |
 | [docs/FUZZ.md](docs/FUZZ.md) | Content discovery, wordlists, and soft-404 calibration |
 | [docs/STORAGE.md](docs/STORAGE.md) | SQLite schema, migrations, deduplication, checkpoints, audit |

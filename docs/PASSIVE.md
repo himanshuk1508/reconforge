@@ -27,6 +27,10 @@ declares.
 All eleven modules are registered by `core.registry.default_registry()` and are
 selected by the built-in `passive` and `safe` profiles.
 
+Phase 7 adds `osint.github` to the same provider-backed family, but it is not a
+passive-DNS module; see [OSINT.md](OSINT.md) for its query, token, and privacy
+behaviour.
+
 ### `passive.dns`
 
 Queries A, AAAA, CNAME, MX, NS, TXT, SOA, and CAA records. Address, host, and

@@ -330,21 +330,28 @@ new seeds, and enforcing depth, directory, and total-candidate caps. See
 
 **Goal:** contextual intelligence without exploitation.
 
+**Status: in progress.** `osint.github` is implemented and documented in
+[OSINT.md](OSINT.md). It sends one bounded, cached repository-search query to the
+GitHub REST API, reports only explicitly public repository metadata, separates
+authenticated and anonymous cache entries, and never contacts the target or
+downloads repository content. The remaining deliverables below are not
+implemented.
+
 Deliverables:
 
-- GitHub public intelligence via free API (rate-limited, optional token).
-- Public document metadata extraction (PDF/Office where feasible; no downloads
+- [x] GitHub public intelligence via free API (rate-limited, optional token).
+- [ ] Public document metadata extraction (PDF/Office where feasible; no downloads
   beyond size caps).
-- Domain, email, and company intelligence from public sources.
-- Historical asset discovery (CT + Wayback + passive DNS cache).
-- Public cloud exposure indicators (bucket/domain naming patterns, opt-in,
+- [ ] Domain, email, and company intelligence from public sources.
+- [ ] Historical asset discovery (CT + Wayback + passive DNS cache).
+- [ ] Public cloud exposure indicators (bucket/domain naming patterns, opt-in,
   read-only metadata only).
-- Nuclei integration: run user-supplied templates against authorized targets,
+- [ ] Nuclei integration: run user-supplied templates against authorized targets,
   parse JSONL, never auto-exploit; template source and digest logged.
-- CVE lookup via a free source (NVD API or equivalent) with caching.
-- Correlation of technologies/versions with known exposures, clearly marked as
+- [ ] CVE lookup via a free source (NVD API or equivalent) with caching.
+- [ ] Correlation of technologies/versions with known exposures, clearly marked as
   potential and confidence-scored.
-- Configuration analysis findings (missing headers, weak TLS, exposed files).
+- [ ] Configuration analysis findings (missing headers, weak TLS, exposed files).
 
 **Exit criteria:** no exploit execution; CVE results cite sources and are
 confidence-scored; all external calls are rate-limited and cached.

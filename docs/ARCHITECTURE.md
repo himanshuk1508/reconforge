@@ -105,9 +105,9 @@ pre-configured network client rather than raw sockets.
 |                     osint | vuln  (all implement modules.base)        |
 +-----------------------------------------------------------------------+
 | Services            scope.guard | net.client/dns/ratelimit |           |
-|                     providers (crt.sh, Wayback, RDAP, ipwho.is) |      |
-|                     integrations.tools | storage | reporting |        |
-|                     plugins                                            |
+|                     providers (crt.sh, Wayback, RDAP, ipwho.is,       |
+|                     GitHub) | integrations.tools | storage |          |
+|                     reporting | plugins                                 |
 +-----------------------------------------------------------------------+
 | Domain              models.assets | findings | results | enums        |
 |                     config schema, errors                             |
@@ -438,6 +438,15 @@ shards, and detects wildcard zones with several random probe labels before
 discarding answers that only repeat the catch-all set. `subdomain.merge` is
 network-free: it consumes the injected asset set, unions provenance, and scores
 confidence deterministically. See [SUBDOMAINS.md](SUBDOMAINS.md).
+
+OSINT modules use the same provider transport but never contact the target.
+`osint.github` sends one bounded repository-search query to `api.github.com`,
+keeps only explicitly public metadata, and emits repository URLs, organization
+owners, and confidence-scored informational findings. An optional token is
+resolved through `SecretStore` from the environment variable named by
+`providers.github.token_env`; it is never cached, logged, or written to reports.
+Authenticated and anonymous requests use different cache discriminators while
+the secret itself stays out of the cache key. See [OSINT.md](OSINT.md).
 
 Active TCP work goes through `net.ports.TcpConnector`, injected on
 `ExecutionContext.tcp`. It accepts only validated IP literals, never resolves
@@ -915,15 +924,17 @@ reconforge/
 │       │   │                     # api.py, vhosts.py, graphql.py,
 │       │   │                     # javascript.py, recursive.py, _shared.py
 │       │   │                     # (Phase 6)
-│       │   ├── osint/            # github.py, documents.py, domain_intel.py,
-│       │   │                     # email.py, company.py, cloud_exposure.py
+│       │   ├── osint/            # github.py (Phase 7); documents.py,
+│       │   │                     # domain_intel.py, email.py, company.py,
+│       │   │                     # cloud_exposure.py planned
 │       │   └── vuln/             # nuclei.py, cve_lookup.py, correlation.py
-│       ├── providers/            # Phase 3
+│       ├── providers/            # Phase 3, extended in Phase 7
 │       │   ├── http.py           # allowlisted provider transport
 │       │   ├── cache.py          # memory/null/SQLite TTL caches
-│       │   ├── runtime.py        # transport + cache + settings bundle
+│       │   ├── runtime.py        # transport + cache + settings + secrets bundle
 │       │   ├── base.py           # JsonProvider helper
 │       │   ├── crtsh.py / wayback.py / rdap.py / ipwhois.py
+│       │   ├── github.py         # public GitHub repository search (Phase 7)
 │       ├── integrations/         # Phase 9 (contract stubs land with each module)
 │       │   ├── tools.py          # ToolRunner, detection, safe subprocess
 │       │   ├── subfinder.py / amass.py / httpx_tool.py / nmap.py

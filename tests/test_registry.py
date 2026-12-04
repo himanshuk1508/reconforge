@@ -161,6 +161,7 @@ def test_default_registry_contains_every_builtin_module() -> None:
         "fuzz.params",
         "fuzz.recursive",
         "fuzz.vhosts",
+        "osint.buckets",
         "osint.cloud",
         "osint.company",
         "osint.documents",
@@ -181,7 +182,9 @@ def test_default_registry_contains_every_builtin_module() -> None:
         "subdomain.bruteforce",
         "subdomain.merge",
         "subdomain.passive",
+        "vuln.config",
         "vuln.cve",
+        "vuln.nuclei",
     ]
     for module in registry.all():
         assert module.contract_errors() == ()
@@ -211,6 +214,8 @@ def test_default_registry_contains_every_builtin_module() -> None:
             "fuzz.params",
             "fuzz.recursive",
             "fuzz.vhosts",
+            "osint.buckets",
             "subdomain.alive",
+            "vuln.nuclei",
         }
         assert module.requires_authorization is expected_authorization

@@ -26,6 +26,7 @@ from reconforge.modules.fuzz.javascript import FuzzJavaScriptModule
 from reconforge.modules.fuzz.params import FuzzParamsModule
 from reconforge.modules.fuzz.recursive import FuzzRecursiveModule
 from reconforge.modules.fuzz.vhosts import FuzzVhostsModule
+from reconforge.modules.osint.buckets import BucketIntelModule
 from reconforge.modules.osint.cloud import CloudIntelModule
 from reconforge.modules.osint.company import CompanyIntelModule
 from reconforge.modules.osint.documents import DocumentMetadataModule
@@ -46,7 +47,9 @@ from reconforge.modules.subdomains.alive import AliveCheckModule
 from reconforge.modules.subdomains.bruteforce import BruteForceModule
 from reconforge.modules.subdomains.merge import SubdomainMergeModule
 from reconforge.modules.subdomains.passive import PassiveSubdomainsModule
+from reconforge.modules.vuln.config import ConfigAnalysisModule
 from reconforge.modules.vuln.cve import VulnCveModule
+from reconforge.modules.vuln.nuclei import NucleiModule
 
 BUILTIN_MODULES: tuple[type[BaseModule[Any]], ...] = (
     ActiveCrawlModule,
@@ -83,7 +86,10 @@ BUILTIN_MODULES: tuple[type[BaseModule[Any]], ...] = (
     PassiveSubdomainsModule,
     SubdomainMergeModule,
     VulnCveModule,
+    ConfigAnalysisModule,
+    NucleiModule,
     CloudIntelModule,
+    BucketIntelModule,
     DocumentMetadataModule,
     CompanyIntelModule,
     HistoricalIntelModule,

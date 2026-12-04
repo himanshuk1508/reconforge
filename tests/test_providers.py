@@ -100,6 +100,45 @@ async def test_provider_enforces_the_response_size_cap() -> None:
         await client.get_bytes("https://crt.sh/", allowed_hosts={"crt.sh"}, timeout_s=1.0)
 
 
+async def test_provider_probe_returns_4xx_without_raising() -> None:
+    client = _client(
+        lambda request: httpx.Response(
+            403,
+            headers={"content-type": "application/xml"},
+            content=b"<Error><Code>AccessDenied</Code></Error>",
+        )
+    )
+    probe = await client.probe_url(
+        "https://bucket.s3.amazonaws.com/",
+        allowed_hosts={"bucket.s3.amazonaws.com"},
+        timeout_s=1.0,
+    )
+    assert probe.status_code == 403
+    assert b"AccessDenied" in probe.body
+
+
+async def test_provider_probe_truncates_the_body() -> None:
+    client = _client(lambda request: httpx.Response(200, content=b"x" * 64))
+    probe = await client.probe_url(
+        "https://crt.sh/",
+        allowed_hosts={"crt.sh"},
+        timeout_s=1.0,
+        max_bytes=16,
+    )
+    assert probe.status_code == 200
+    assert probe.body == b"x" * 16
+
+
+async def test_provider_probe_refuses_redirects_and_foreign_hosts() -> None:
+    client = _client(
+        lambda request: httpx.Response(302, headers={"location": "https://attacker.test/"})
+    )
+    with pytest.raises(ProviderError, match="unexpected redirect"):
+        await client.probe_url("https://crt.sh/", allowed_hosts={"crt.sh"}, timeout_s=1.0)
+    with pytest.raises(ProviderError, match="not allowlisted"):
+        await client.probe_url("https://attacker.test/", allowed_hosts={"crt.sh"}, timeout_s=1.0)
+
+
 async def test_provider_uses_the_shared_rate_limiter() -> None:
     seen: list[str] = []
 

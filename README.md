@@ -12,7 +12,7 @@ ReconForge is free and open source. It requires no paid subscriptions, no cloud
 account, and no proprietary services. Optional integrations with well-known
 reconnaissance tools are supported but never mandatory.
 
-> **Project status: Phase 7 — OSINT and vulnerability intelligence (in progress).**
+> **Project status: Phase 7 — OSINT and vulnerability intelligence (complete).**
 > Phase 1 delivered configuration, logging, scope enforcement, the shared
 > HTTP/DNS layer, domain models, and the `version`, `doctor`, and `config`
 > commands. Phase 2 added SQLite storage with migrations, workspaces, profile
@@ -57,15 +57,14 @@ reconnaissance tools are supported but never mandatory.
 > safe schema introspection request per endpoint. `fuzz.js` extracts endpoint
 > references from bounded pages and script bodies without executing JavaScript,
 > and `fuzz.recursive` repeats bounded path discovery across capped directory
-> levels. Phase 6 is complete. Phase 7 begins with `osint.github`, which sends one
-> cached public repository search to GitHub and records repository URLs,
-> organization owners, and confidence-scored informational findings without
-> contacting the target or downloading repository content. `vuln.cve` then looks
-> up explicit CVE identifiers or correlates versioned `active.tech` detections
-> with the NVD API, requires a vulnerable CPE match before reporting a CVE, and
-> never executes an exploit. The remaining OSINT and vulnerability-intelligence
-> modules and reporting remain planned; see
-> [docs/ROADMAP.md](docs/ROADMAP.md).
+> levels. Phase 6 is complete. Phase 7 adds public GitHub and cloud repository
+> intelligence, Wikipedia company context, bounded document metadata parsing,
+> historical asset correlation, and opt-in read-only cloud bucket indicators. It
+> also adds `vuln.cve` NVD lookups with versioned technology correlation,
+> `vuln.nuclei` integration for operator-supplied templates against authorized
+> targets, and `vuln.config` consolidation of header, TLS, and exposed-file
+> findings. No module executes an exploit. Reporting and comparison remain
+> planned for Phase 8; see [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What works today
 
@@ -181,17 +180,16 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the full security model.
 | Active recon | bounded TCP connect port scanning, conservative port-map/TLS/HTTP service identification, single-request HTTP probing with titles, curated headers, and response hashes, TLS certificate/protocol/expiry analysis, network-free security header analysis, scoped technology fingerprinting, scope-limited method checks, a bounded same-scope crawler, and optional Playwright screenshots | Phase 5 complete |
 | Active recon, future | authenticated sessions, full-page and video capture | Backlog |
 | Fuzzing | directory and file discovery with wordlists, extensions, and soft-404 calibration; bounded backup-file discovery with sibling and common-name generation; query-parameter discovery with stable baselines and random controls; Swagger/OpenAPI document detection with declared-endpoint recording; Host-header virtual-host discovery pinned to a validated target address; GraphQL endpoint detection with opt-in safe introspection; static JavaScript endpoint extraction; recursive discovery with depth, directory, and candidate caps | Phase 6 complete |
-| OSINT | public GitHub repository search with optional token, public-only metadata, repository URL and organization assets, and confidence-scored informational findings | Phase 7 in progress |
-| OSINT, future | document metadata, domain/email/company intelligence, historical assets, cloud exposure indicators | Planned (Phase 7) |
-| Vulnerability intel | NVD CVE lookup with caching and pacing, optional API key, explicit CVE/CPE support, versioned technology correlation with vulnerable-CPE filtering, and CISA KEV metadata | Phase 7 in progress |
-| Vulnerability intel, future | Nuclei integration, broader exposure correlation, configuration analysis | Planned (Phase 7) |
+| OSINT | public GitHub and cloud repository search with optional token, public-only metadata, Wikipedia company context, bounded document metadata parsing, historical asset correlation, and opt-in read-only cloud bucket indicators | Phase 7 complete |
+| Vulnerability intel | NVD CVE lookup with caching and pacing, optional API key, explicit CVE/CPE support, versioned technology correlation with vulnerable-CPE filtering, CISA KEV metadata, operator-supplied Nuclei templates with digest logging, and configuration analysis for headers, TLS, and exposed files | Phase 7 complete |
+| Vulnerability intel, future | broader cross-source exposure correlation | Backlog |
 | Reporting | JSON, Markdown, HTML, CSV; scan comparison | Planned (Phase 8) |
 | Integrations | Subfinder, Amass, HTTPX, Nmap, Naabu, FFUF, Nuclei | Planned (Phase 9) |
 | Plugins | versioned module manifest, entry-point discovery, explicit trust | Planned (Phase 9) |
 
 The foundation, storage, passive-recon, subdomain, active-recon,
-TCP port-scanning, `fuzz`, `osint.github`, and `vuln.cve` rows are implemented.
-Every other row above remains planned and is not a feature claim.
+TCP port-scanning, `fuzz`, OSINT, and vulnerability-intelligence rows are
+implemented. Every other row above remains planned and is not a feature claim.
 
 ---
 

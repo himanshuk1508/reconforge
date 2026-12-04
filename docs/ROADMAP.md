@@ -330,15 +330,15 @@ new seeds, and enforcing depth, directory, and total-candidate caps. See
 
 **Goal:** contextual intelligence without exploitation.
 
-**Status: in progress.** `osint.github` is implemented and documented in
-[OSINT.md](OSINT.md). It sends one bounded, cached repository-search query to the
-GitHub REST API, reports only explicitly public repository metadata, separates
-authenticated and anonymous cache entries, and never contacts the target or
-downloads repository content. `vuln.cve` is implemented and documented in
-[VULN.md](VULN.md). It looks up explicit CVE identifiers or correlates versioned
-`active.tech` detections through the NVD API 2.0, requires a vulnerable CPE match
-for the requested vendor and product, scores correlations conservatively, and
-never executes an exploit. The remaining deliverables below are not implemented.
+**Status: complete.** Phase 7 ships the OSINT and vulnerability-intelligence
+modules documented in [OSINT.md](OSINT.md) and [VULN.md](VULN.md):
+`osint.github`, `osint.cloud`, `osint.company`, `osint.documents`,
+`osint.historical`, `osint.buckets`, `vuln.cve`, `vuln.nuclei`, and
+`vuln.config`. They add contextual intelligence without exploitation: external
+calls are bounded, rate-limited, and cached; CVE results cite NVD sources and
+are confidence-scored; Nuclei runs only operator-supplied templates against
+authorized, scope-validated targets; and configuration analysis is derived from
+data collected earlier in the scan.
 
 Deliverables:
 
@@ -348,12 +348,12 @@ Deliverables:
 - [x] Historical asset discovery (CT + Wayback + passive DNS cache).
 - [x] Public cloud exposure indicators (bucket/domain naming patterns, opt-in,
   read-only metadata only).
-- [ ] Nuclei integration: run user-supplied templates against authorized targets,
+- [x] Nuclei integration: run user-supplied templates against authorized targets,
   parse JSONL, never auto-exploit; template source and digest logged.
 - [x] CVE lookup via a free source (NVD API or equivalent) with caching.
 - [x] Correlation of technologies/versions with known exposures, clearly marked as
   potential and confidence-scored.
-- [ ] Configuration analysis findings (missing headers, weak TLS, exposed files).
+- [x] Configuration analysis findings (missing headers, weak TLS, exposed files).
 
 **Exit criteria:** no exploit execution; CVE results cite sources and are
 confidence-scored; all external calls are rate-limited and cached.

@@ -289,39 +289,51 @@ A change is done only when all of the following are true:
   directory-like responses as new seeds, and enforces depth, directory, and
   total-candidate caps. Unit and CLI integration coverage keeps the suite offline
   through fake HTTP clients.
-- **Phase 7 (in progress):** `osint.github` sends one bounded, cached repository
-  search to the GitHub REST API (`api.github.com`), keeps only explicitly public
-  metadata, and emits repository `url` assets, `organization` assets for
-  organization owners, and confidence-scored informational findings. It never
-  contacts the target, clones or downloads a repository, or executes code. An
-  optional token is resolved through `SecretStore` from the environment variable
-  named by `providers.github.token_env`; authenticated and anonymous requests use
-  separate cache discriminators without putting the secret in the cache key.
-  `ProviderRuntime` carries an optional secret store, and `JsonProvider` accepts
-  request headers and a `_before_request` pacing hook that runs only on cache
-  misses. The module requires no authorization.
-- **Phase 7 (in progress), continued:** `osint.cloud` performs a similar search
-  as `osint.github` but specifically targets cloud and infrastructure-related
-  repository metadata mentioning the target domain. It uses the `cloud` provider
-  entry, supports an optional token, and records findings with confidence scoring.
-- **Phase 7 (in progress), continued:** `vuln.cve` looks up explicit CVE
-  identifiers or correlates versioned `technology` assets emitted by
-  `active.tech` against the NVD API 2.0. The `nvd` provider caches responses for
-  24 hours, allowlists `services.nvd.nist.gov`, paces real requests at roughly
-  one every six seconds anonymously and every 0.6 seconds with an optional
-  `apiKey` resolved from `providers.nvd.token_env`, and never delays a cache hit.
-  The module builds application CPE prefixes from a small, documented
-  technology-to-CPE snapshot, requires a `vulnerable: true` CPE match with the
-  requested vendor and product before reporting a CVE, honours concrete versions
-  and NVD version ranges, and caps confidence at medium. It emits NVD detail
-  `url` assets and confidence-scored findings with CVSS, CWE, reference, and CISA
-  KEV metadata. It never contacts the target or executes an exploit and does not
-  require authorization. The remaining Phase 7 OSINT and
-  vulnerability-intelligence deliverables are not implemented.
-- The remaining Phase 7 OSINT and vulnerability-intelligence modules, Nuclei
-  integration, broader exposure correlation, configuration analysis, reporting,
-  and broader active reconnaissance modules do not exist yet. Do not claim
-  otherwise.
+- **Phase 7 (complete):** OSINT and vulnerability intelligence are implemented
+  and documented in `docs/OSINT.md` and `docs/VULN.md`.
+  - `osint.github` sends one bounded, cached repository search to the GitHub REST
+    API (`api.github.com`), keeps only explicitly public metadata, and emits
+    repository `url` assets, `organization` assets for organization owners, and
+    confidence-scored informational findings. It never contacts the target,
+    clones or downloads a repository, or executes code. An optional token is
+    resolved through `SecretStore` from `providers.github.token_env`;
+    authenticated and anonymous requests use separate cache discriminators
+    without putting the secret in the cache key. `ProviderRuntime` carries an
+    optional secret store, and `JsonProvider` accepts request headers and a
+    `_before_request` pacing hook that runs only on cache misses.
+  - `osint.cloud` performs a similar repository search under the distinct
+    `cloud` provider entry and records confidence-scored findings.
+  - `osint.company` queries the public Wikipedia API for bounded company
+    background and records low-confidence `osint.company_profile` findings.
+  - `osint.documents` parses bounded PDF info-dictionary metadata from document
+    assets already collected; it never downloads or renders a document.
+  - `osint.historical` correlates host assets recorded by `passive.ct` and
+    `passive.wayback` and emits confidence-medium historical findings.
+  - `osint.buckets` derives candidate bucket/container names from the target and
+    can opt in to one read-only metadata probe per candidate through the
+    provider transport. It never writes, lists object names, or downloads
+    objects, and marks candidates as potential exposures rather than proof.
+  - `vuln.cve` looks up explicit CVE identifiers or correlates versioned
+    `technology` assets emitted by `active.tech` against the NVD API 2.0. The
+    `nvd` provider caches responses for 24 hours, allowlists
+    `services.nvd.nist.gov`, paces real requests at roughly one every six seconds
+    anonymously and every 0.6 seconds with an optional `apiKey` resolved from
+    `providers.nvd.token_env`, and never delays a cache hit. The module requires a
+    `vulnerable: true` CPE match with the requested vendor and product, honours
+    concrete versions and NVD version ranges, caps confidence at medium, and emits
+    confidence-scored findings with CVSS, CWE, reference, and CISA KEV metadata.
+  - `vuln.nuclei` runs operator-supplied templates against authorized, in-scope
+    targets using an argument array, a bounded timeout, and a capped JSONL
+    output. It never downloads templates, enables interactsh, or executes an
+    exploit; template source paths and SHA-256 digests are logged and stored in
+    evidence. It skips cleanly when the binary, templates, or authorization are
+    absent.
+  - `vuln.config` is network-free and consolidates missing/weak security
+    headers, weak/expired/untrusted TLS, and confirmed sensitive-looking files
+    from assets emitted by earlier active and fuzz modules.
+- The remaining Phase 7 follow-up work is broader cross-source exposure
+  correlation. Reporting, comparison, and broader active reconnaissance modules
+  do not exist yet. Do not claim otherwise.
 
 See `docs/ROADMAP.md` for the full sequence and `docs/ARCHITECTURE.md` for the
 design the implementation must follow.

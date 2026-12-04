@@ -924,10 +924,10 @@ reconforge/
 │       │   │                     # api.py, vhosts.py, graphql.py,
 │       │   │                     # javascript.py, recursive.py, _shared.py
 │       │   │                     # (Phase 6)
-│       │   ├── osint/            # github.py (Phase 7); documents.py,
-│       │   │                     # domain_intel.py, email.py, company.py,
-│       │   │                     # cloud_exposure.py planned
-│       │   └── vuln/             # cve.py (Phase 7); nuclei.py planned
+│       │   ├── osint/            # github.py, cloud.py, company.py,
+│       │   │                     # documents.py, historical.py, buckets.py
+│       │   │                     # (Phase 7)
+│       │   └── vuln/             # cve.py, nuclei.py, config.py (Phase 7)
 │       ├── providers/            # Phase 3, extended in Phase 7
 │       │   ├── http.py           # allowlisted provider transport
 │       │   ├── cache.py          # memory/null/SQLite TTL caches

@@ -116,6 +116,11 @@ extra keys are redacted before they are rendered.
 | `enabled` | boolean | `true` | — |
 | `timeout_s` | integer | `300` | `1`–`3600` |
 
+`tools.enabled` is a global gate for external-tool modules. `vuln.nuclei` also
+declares its own per-run `timeout_s` so a scan profile can tighten the wall-clock
+limit without changing the global tool policy. The module still skips when
+`tools.enabled` is `false`.
+
 ### `plugins`
 
 | Key | Type | Default | Notes |

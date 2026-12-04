@@ -5,18 +5,23 @@ opt-in checks against authorized targets. They record potential exposures, CVSS
 scores, weakness classifications, and reference links without performing exploit
 payload delivery, credential attacks, or destructive actions.
 
-Phase 7 is in progress. `vuln.cve` is implemented; Nuclei integration, broader
-exposure correlation, and configuration analysis findings listed in
-[ROADMAP.md](ROADMAP.md) are planned.
+Phase 7 is complete for the vulnerability-intelligence modules documented here.
+`vuln.cve`, `vuln.nuclei`, and `vuln.config` are implemented.
 
 ## Modules
 
 | Slug | Name | Source | Requires network | Needs a provider | Needs authorization |
 | --- | --- | --- | --- | --- | --- |
 | `vuln.cve` | NVD CVE intelligence | NIST NVD REST API 2.0 | Yes | `nvd` | No |
+| `vuln.nuclei` | Nuclei template scanning | Operator-supplied templates | Yes | None | Yes |
+| `vuln.config` | Configuration analysis | Earlier header, TLS, and fuzz assets | No | None | No |
 
-`vuln.cve` is included by the `deep` profile through the `vuln` category and can
-be invoked directly with `--module vuln.cve`. Because it queries only NVD and makes no requests to the target, `vuln.cve` itself does not require `--authorized`. However, when `vuln.cve` correlates technologies, it seeds from `active.tech`, which does require `--authorized`.
+`vuln.cve` and `vuln.config` are included by the `deep` profile through the
+`vuln` category; `vuln.nuclei` is also included but skips unless templates are
+configured. Each can be invoked directly with `--module <slug>`. `vuln.cve` makes
+no requests to the target and does not require `--authorized`; `vuln.nuclei`
+requires `--authorized` because it runs an external tool against the target;
+`vuln.config` is network-free.
 
 ## `vuln.cve`
 
@@ -98,6 +103,65 @@ reconforge scan example.com -m active.ports -m active.services -m active.http -m
 
 Provider responses are cached in SQLite for **24 hours**. Cache hits return instantly and never pay the delay window. The API key is sent in the `apiKey` request header and is never written to log files, database payloads, or report outputs.
 
+## `vuln.nuclei`
+
+Runs the external [Nuclei](https://github.com/projectdiscovery/nuclei) binary
+against in-scope targets using **only templates the operator supplies**. The
+module never downloads templates, never enables out-of-band interaction
+(`-no-interactsh`), never disables the update check, and never interprets a
+template result as an exploit.
+
+Safety controls:
+
+- The module skips cleanly when the binary is absent, `config.tools.enabled` is
+  `false`, no templates are configured, or the scan is offline.
+- Every template file or directory is resolved locally, hashed with SHA-256, and
+  logged with its source path before the process starts. The digest is also
+  stored in finding evidence so a report can be tied to the exact inputs.
+- Targets come from in-scope URL assets emitted by `active.http`, or the target
+  root when no URL assets exist. Each target host is revalidated through the
+  scope guard and must resolve to an allowed address before it is passed to
+  Nuclei. Hosts outside scope or resolving to denied addresses are dropped.
+- The process is invoked with an argument array (never a shell), runs with a
+  bounded wall-clock timeout, and its stdout is capped before JSONL parsing.
+- Only metadata is retained: template id, name, severity, matched URL, matcher,
+  type, tags, references, and bounded extracted values. Raw requests and
+  responses are not stored.
+
+Templates are separate works of authorship with their own licences. Review any
+template before running it, and only use templates you are authorized to run.
+
+| Key | Default | Bounds | Meaning |
+| --- | --- | --- | --- |
+| `templates` | `[]` | list of paths | Template files or directories. Required to run. |
+| `severity` | `[]` | `info`, `low`, `medium`, `high`, `critical`, `unknown` | Optional severity filter passed to Nuclei. |
+| `max_targets` | `25` | `1`–`200` | Maximum in-scope targets passed to Nuclei. |
+| `max_results` | `200` | `1`–`1000` | Maximum parsed results turned into findings. |
+| `timeout_s` | `300` | `1`–`3600` | Wall-clock limit for the whole process. |
+| `request_timeout_s` | `10` | `1`–`60` | Per-request timeout passed to Nuclei. |
+| `rate_limit` | `50` | `1`–`1000` | Requests per second passed to Nuclei. |
+
+## `vuln.config`
+
+Consolidates configuration observations from data collected earlier in the
+scan. It is network-free and does not re-contact the target.
+
+- **Headers:** reads the `missing_security_headers` and
+  `weak_security_headers` attributes that `active.headers` stored on URL assets.
+- **TLS:** reads `tls_weak_protocol`, `tls_expired`, `tls_expiring`, and
+  `tls_trusted` from `service` assets emitted by `active.tls`.
+- **Exposed files:** reads confirmed URLs from `fuzz.discovery`,
+  `fuzz.backups`, `fuzz.js`, `fuzz.api`, and `fuzz.recursive`, and matches the
+  path against a narrow set of sensitive names (`.env`, Git/SVN metadata,
+  `web.config`, `phpinfo.php`, `server-status`, private-key and credential file
+  names, backups, and editor files). A match is an observation, not proof that
+  the file contains secrets; the response is not downloaded again.
+
+The module emits `vuln.config.headers`, `vuln.config.tls`, and
+`vuln.config.exposed_files` summary findings plus per-item findings. Configure
+`max_urls` (default `500`), `check_headers`, `check_tls`, `check_exposed_files`,
+and `max_findings_per_category` (default `50`).
+
 ## Commands
 
 ```bash
@@ -110,11 +174,19 @@ reconforge scan example.com --module vuln.cve -o "vuln.cve.cpes=[cpe:2.3:a:apach
 # Full pipeline: active tech fingerprinting + NVD CVE correlation
 reconforge scan example.com -m active.ports -m active.services -m active.http -m active.tech -m vuln.cve --authorized
 
-# Deep profile includes vuln.cve automatically
+# Run operator-supplied Nuclei templates against authorized in-scope targets
+reconforge scan example.com -m active.http -m vuln.nuclei \
+  -o "vuln.nuclei.templates=[/path/to/templates]" --authorized
+
+# Consolidate header, TLS, and exposed-file findings from earlier modules
+reconforge scan example.com -m active.ports -m active.services -m active.http \
+  -m active.headers -m active.tls -m vuln.config --authorized
+
+# Deep profile includes vuln.cve and vuln.config; vuln.nuclei skips without templates
 reconforge scan example.com --profile deep --authorized
 ```
 
 ## Not implemented yet
 
-The following Phase 7 capability areas are planned and not yet implemented:
-Nuclei template-based scanning, broader vulnerability exposure correlation, document metadata extraction, domain/email/company intelligence, historical asset correlation, and public cloud exposure indicators. See [ROADMAP.md](ROADMAP.md).
+Broader cross-source exposure correlation and reporting remain planned for later
+phases. See [ROADMAP.md](ROADMAP.md).

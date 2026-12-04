@@ -343,11 +343,10 @@ never executes an exploit. The remaining deliverables below are not implemented.
 Deliverables:
 
 - [x] GitHub public intelligence via free API (rate-limited, optional token).
-- [ ] Public document metadata extraction (PDF/Office where feasible; no downloads
-  beyond size caps).
-- [ ] Domain, email, and company intelligence from public sources.
-- [ ] Historical asset discovery (CT + Wayback + passive DNS cache).
-- [ ] Public cloud exposure indicators (bucket/domain naming patterns, opt-in,
+- [x] Public document metadata extraction (PDF/Office where feasible; no downloads beyond size caps).
+- [x] Domain, email, and company intelligence from public sources.
+- [x] Historical asset discovery (CT + Wayback + passive DNS cache).
+- [x] Public cloud exposure indicators (bucket/domain naming patterns, opt-in,
   read-only metadata only).
 - [ ] Nuclei integration: run user-supplied templates against authorized targets,
   parse JSONL, never auto-exploit; template source and digest logged.

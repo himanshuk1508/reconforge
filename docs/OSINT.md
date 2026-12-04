@@ -14,6 +14,8 @@ vulnerability-intelligence modules listed in [ROADMAP.md](ROADMAP.md) are not.
 | --- | --- | --- | --- | --- | --- |
 | `osint.github` | GitHub public intelligence | GitHub REST search API | Yes | `github` | No |
 | `osint.cloud` | Cloud public intelligence | GitHub REST search API | Yes | `cloud` | No |
+| `osint.company` | Public company intelligence | Wikipedia API | Yes | `wikipedia` | No |
+| `osint.historical` | Historical asset discovery | CT and Wayback correlation | No | None | No |
 
 `osint.github` is selected by the `passive`, `standard`, and `deep` profiles
 through the `osint` category, and explicitly by `safe`. It is excluded by offline

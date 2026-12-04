@@ -9,7 +9,7 @@ from typing import Any
 import httpx
 import pytest
 
-from reconforge.config.schema import AppConfig, ProviderConfig
+from reconforge.config.schema import ProviderConfig
 from reconforge.config.secrets import SecretStore
 from reconforge.core.errors import ProviderError, ProviderMalformedResponse
 from reconforge.providers.cache import MemoryProviderCache

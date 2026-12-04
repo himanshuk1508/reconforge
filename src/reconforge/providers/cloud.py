@@ -10,15 +10,12 @@ the URL or the cache key.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
 from urllib.parse import urlencode, urlsplit
 
 from reconforge.core.errors import ProviderMalformedResponse
 from reconforge.providers.base import JsonProvider
-from reconforge.providers.runtime import ProviderRuntime
 
 _GITHUB_SEARCH_URL = "https://api.github.com/search/repositories"
 
@@ -58,7 +55,7 @@ class CloudProvider(JsonProvider):
         if not term:
             raise ValueError("query must not be empty")
         if not 1 <= max_results <= 100:
-            raise ValueError(f"max_results must be between 1 and 100")
+            raise ValueError("max_results must be between 1 and 100")
 
         params = urlencode(
             {
@@ -92,7 +89,7 @@ def parse_cloud_repositories(
     """Parse a GitHub search payload, keeping only safely public repositories."""
 
     if not 1 <= max_results <= 100:
-        raise ValueError(f"max_results must be between 1 and {_MAX_RESULTS}")
+        raise ValueError("max_results must be between 1 and 100")
     if not isinstance(payload, Mapping):
         raise ProviderMalformedResponse("Cloud search returned a non-object payload")
     items = payload.get("items")

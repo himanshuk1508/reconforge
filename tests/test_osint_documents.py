@@ -4,24 +4,21 @@ from __future__ import annotations
 
 import logging
 
-import pytest
-
 from reconforge.config.schema import AppConfig
 from reconforge.core.cancellation import CancellationToken
 from reconforge.core.context import ExecutionContext
 from reconforge.models.assets import Asset
-from reconforge.models.enums import AssetKind, Confidence, ModuleStatus, Severity
+from reconforge.models.enums import AssetKind, ModuleStatus
 from reconforge.modules.osint.documents import (
     DocumentMetadataConfig,
     DocumentMetadataModule,
     parse_pdf_metadata,
 )
-from reconforge.scope.resolver import AddressResolver
 from tests.support import make_guard, make_scope
 
 
 def _context(assets: tuple[Asset, ...] = ()) -> ExecutionContext:
-    guard, resolver = make_guard(make_scope(domains=("example.com",)))
+    guard, _resolver = make_guard(make_scope(domains=("example.com",)))
     return ExecutionContext(
         config=AppConfig(),
         scope=guard,
@@ -63,10 +60,7 @@ def test_parse_pdf_metadata_invalid_header() -> None:
 
 
 async def test_documents_module_run_with_assets() -> None:
-    sample_pdf = (
-        b"%PDF-1.4\n"
-        b"<< /Title (Test Document) /Author (John Smith) >>\n"
-    )
+    sample_pdf = b"%PDF-1.4\n<< /Title (Test Document) /Author (John Smith) >>\n"
     pdf_asset = Asset.create(
         AssetKind.URL,
         "https://example.com/test.pdf",

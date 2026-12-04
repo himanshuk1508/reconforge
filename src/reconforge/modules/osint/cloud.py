@@ -15,7 +15,7 @@ from reconforge.core.context import ExecutionContext
 from reconforge.core.errors import ProviderError, ProviderRateLimited
 from reconforge.core.time import utc_now
 from reconforge.models.assets import Asset
-from reconforge.models.enums import AssetKind, Confidence, ModuleCategory, Severity
+from reconforge.models.enums import Confidence, ModuleCategory, Severity
 from reconforge.models.findings import Finding
 from reconforge.models.results import ModuleResult
 from reconforge.modules.base import BaseModule

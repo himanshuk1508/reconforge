@@ -26,9 +26,11 @@ from reconforge.modules.fuzz.javascript import FuzzJavaScriptModule
 from reconforge.modules.fuzz.params import FuzzParamsModule
 from reconforge.modules.fuzz.recursive import FuzzRecursiveModule
 from reconforge.modules.fuzz.vhosts import FuzzVhostsModule
-from reconforge.modules.osint.github import GitHubIntelModule
 from reconforge.modules.osint.cloud import CloudIntelModule
+from reconforge.modules.osint.company import CompanyIntelModule
 from reconforge.modules.osint.documents import DocumentMetadataModule
+from reconforge.modules.osint.github import GitHubIntelModule
+from reconforge.modules.osint.historical import HistoricalIntelModule
 from reconforge.modules.passive.asn import AsnLookupModule
 from reconforge.modules.passive.certificates import CertificateTransparencyModule
 from reconforge.modules.passive.dns_records import DnsRecordsModule
@@ -45,7 +47,6 @@ from reconforge.modules.subdomains.bruteforce import BruteForceModule
 from reconforge.modules.subdomains.merge import SubdomainMergeModule
 from reconforge.modules.subdomains.passive import PassiveSubdomainsModule
 from reconforge.modules.vuln.cve import VulnCveModule
-from reconforge.modules.osint.cloud import CloudIntelModule
 
 BUILTIN_MODULES: tuple[type[BaseModule[Any]], ...] = (
     ActiveCrawlModule,
@@ -84,6 +85,8 @@ BUILTIN_MODULES: tuple[type[BaseModule[Any]], ...] = (
     VulnCveModule,
     CloudIntelModule,
     DocumentMetadataModule,
+    CompanyIntelModule,
+    HistoricalIntelModule,
 )
 
 __all__ = ["BUILTIN_MODULES"]

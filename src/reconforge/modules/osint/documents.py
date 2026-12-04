@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Any
 
 from reconforge.core.context import ExecutionContext
 from reconforge.core.errors import ValidationError
@@ -24,7 +23,6 @@ from reconforge.modules.base import BaseModule
 from reconforge.modules.passive._shared import (
     build_result,
     require_target,
-    url_asset,
 )
 
 _PDF_HEADER = b"%PDF-"
@@ -118,8 +116,13 @@ class DocumentMetadataModule(BaseModule[DocumentMetadataConfig]):
         doc_assets = [
             asset
             for asset in ctx.known_assets
-            if asset.kind is AssetKind.DOCUMENT or (
-                asset.kind is AssetKind.URL and any(asset.value.lower().endswith(ext) for ext in (".pdf", ".doc", ".docx", ".xls", ".xlsx"))
+            if asset.kind is AssetKind.DOCUMENT
+            or (
+                asset.kind is AssetKind.URL
+                and any(
+                    asset.value.lower().endswith(ext)
+                    for ext in (".pdf", ".doc", ".docx", ".xls", ".xlsx")
+                )
             )
         ]
 
@@ -156,7 +159,7 @@ class DocumentMetadataModule(BaseModule[DocumentMetadataConfig]):
             finding = Finding(
                 module=self.slug,
                 type="osint.document_metadata",
-                title=f"Metadata extracted from public document",
+                title="Metadata extracted from public document",
                 description=f"Extracted metadata properties from public document {meta.url}.",
                 severity=Severity.INFO,
                 confidence=Confidence.HIGH,
@@ -171,7 +174,7 @@ class DocumentMetadataModule(BaseModule[DocumentMetadataConfig]):
                 doc_asset = Asset.create(
                     AssetKind.DOCUMENT,
                     meta.url,
-                    in_scope=asset.in_scope if 'asset' in locals() else True,
+                    in_scope=asset.in_scope if "asset" in locals() else True,
                     attributes={
                         "source": self.slug,
                         "title": meta.title,

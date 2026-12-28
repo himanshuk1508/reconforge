@@ -175,7 +175,7 @@ before comparison.
 | Subprocess timeout | Per-tool, default 300 s | Yes |
 | Crawl depth/pages | 2 / 500 | Yes |
 | Fuzz recursion | 3 levels / 50 directories / 5000 candidates | Yes |
-| Data retention | Keep until deleted | Yes (Phase 8) |
+| Data retention | Keep until deleted; cleanup previews without confirmation | Yes (`storage.retention_days`, `workspace cleanup --confirm`) |
 | Telemetry | None | Not available |
 
 Profiles may lower these limits freely and raise them only up to hard caps
@@ -186,7 +186,7 @@ defined in code. The `deep` profile still bounds rates and concurrency.
 ## 7. Data protection
 
 - Data directory: `0700`. SQLite database and audit files: `0600`.
-- Reports are written with `0600` by default and never world-readable.
+- Reports are written atomically with `0600` by default and never world-readable.
 - Scan data may contain sensitive customer information; operators must protect
   workspaces and reports like any other engagement artifact.
 - No telemetry, analytics, crash reporting, or phone-home behaviour exists or
@@ -194,8 +194,10 @@ defined in code. The `deep` profile still bounds rates and concurrency.
 - Provider responses are cached with a TTL to reduce third-party exposure and
   quota use; cached bodies are redacted and size-bounded.
 - Deleting a workspace removes its rows; file artifacts are removed only after
-  explicit confirmation. Secure deletion on modern filesystems (SSD, CoW) cannot
-  be guaranteed and is documented as such.
+  explicit confirmation. Retention cleanup previews by default, deletes only with
+  `--confirm`, never deletes audit records, and removes report files only when
+  their recorded path resolves inside `<workspace>/reports/`. Secure deletion on
+  modern filesystems (SSD, CoW) cannot be guaranteed and is documented as such.
 - Reports can be exported, copied, and committed by the operator. ReconForge
   cannot prevent that; `.gitignore` excludes common output paths by default.
 
@@ -223,7 +225,9 @@ defined in code. The `deep` profile still bounds rates and concurrency.
   database rows.
 - Audit events include: authorization confirmation, scope denial, redirect
   rejection, DNS rebinding block, tool execution, plugin trust decision, config
-  change, report export, and workspace deletion.
+  change, report generation/comparison (`report.generated`, `report.compared`),
+  workspace cleanup previews/applies (`workspace.cleanup`), and workspace
+  deletion.
 - Records use UTC ISO-8601 timestamps, scan ID, actor (`local` unless a future
   multi-user mode exists), action, target, decision, and reason.
 - Logs never include response bodies, credentials, or full query strings for
@@ -284,12 +288,21 @@ defined in code. The `deep` profile still bounds rates and concurrency.
 
 ## 13. Output and report safety
 
-- HTML reports autoescape all dynamic values and include a restrictive Content
-  Security Policy meta tag. They load no remote assets.
+- All report and comparison data passes through a redaction pass that strips ANSI
+  escapes and control characters, redacts credential-shaped values, sensitive
+  mapping keys, and sensitive URL query parameters, and bounds strings to 4096
+  characters before rendering.
+- HTML reports autoescape all dynamic values with strict undefined handling and
+  include a restrictive Content Security Policy meta tag (`default-src 'none'`
+  with inline styles only). They contain no scripts and load no remote assets.
 - Markdown reports escape table-breaking characters and never embed raw HTML.
 - CSV exports guard against formula injection by prefixing cells that begin with
-  `=`, `+`, `-`, or `@`.
-- JSON output is schema-versioned and written atomically.
+  `=`, `+`, `-`, `@`, tab, CR, LF, or leading-whitespace variants.
+- JSON report documents are schema-versioned (`kind` and `schema_version`) and
+  rendered deterministically where no generation timestamp applies (comparisons
+  omit `generated_at` entirely).
+- Report files are written atomically with mode `0600`; existing files require
+  `--force`. Streaming to stdout does not write a file or report row.
 - Terminal rendering strips control characters and bounds column widths.
 - Findings distinguish observed facts from inference; severity is not a claim of
   exploitability.

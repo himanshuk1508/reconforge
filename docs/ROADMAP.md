@@ -360,24 +360,36 @@ confidence-scored; all external calls are rate-limited and cached.
 
 ---
 
-## Phase 8 — Reporting and comparison
+## Phase 8 — Reporting and comparison (complete)
 
 **Goal:** professional deliverables from stored data.
 
 Deliverables:
 
-- Report document builder with a versioned JSON schema.
-- JSON, Markdown, HTML (Jinja2, self-contained, autoescaped), CSV renderers.
-- Report sections: scope/authorization, methodology, assets, findings by
+- [x] Report document builder with a versioned JSON schema
+  (`ReportDocument`, `kind: "reconforge.report"`, `schema_version: 1`).
+- [x] JSON, Markdown, HTML (Jinja2, self-contained, autoescaped), CSV renderers,
+  including golden-file tests for all four.
+- [x] Report sections: scope/authorization, methodology, assets, findings by
   severity, limitations, tool versions, appendix.
-- Scan comparison: new/resolved/persistent assets and findings between scans.
-- Redaction pass for secrets and sensitive query parameters.
-- CSV formula-injection guard.
-- Retention and cleanup command with explicit confirmation.
-- Performance work: indexes, pagination, large-workspace rendering.
+- [x] Scan comparison: new/resolved/persistent assets and findings between scans,
+  with deterministic JSON and Markdown output and no `generated_at` field.
+- [x] Redaction pass for secrets, sensitive mapping keys, control characters,
+  and sensitive query parameters, with bounded string lengths.
+- [x] CSV formula-injection guard.
+- [x] Retention and cleanup command with explicit confirmation, optional
+  `storage.retention_days`, report-file path confinement, and opt-in `VACUUM`.
+- [x] Performance work: migration `0002_reporting.sql` indexes, paginated storage
+  queries, capped/paginated report assembly, and bounded findings ordering.
 
 **Exit criteria:** golden-file tests for every renderer; HTML passes a basic
 XSS/fixture test; comparison output is deterministic.
+
+**Status:** complete. Verified on WSL Ubuntu with Python 3.12.16. Report files
+are written atomically with mode `0600`; audit events cover report generation,
+comparison, and cleanup previews/applies. Deferred follow-ups remain
+`workspace export`, POSIX signal wiring, PDF reporting, and broader cross-source
+exposure correlation.
 
 ---
 
@@ -432,6 +444,10 @@ release checklist signed off.
 - Mandatory paid APIs or proprietary components.
 - Windows support for 1.x.
 - PDF reporting before 1.0 (optional extra afterwards).
+- Deferred follow-ups: `workspace export`, POSIX signal wiring, standalone
+  subdomain permutation/validation modules and shard resumption, authenticated
+  sessions, full-page/video capture, and broader cross-source exposure
+  correlation.
 
 ---
 

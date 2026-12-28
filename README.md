@@ -12,7 +12,7 @@ ReconForge is free and open source. It requires no paid subscriptions, no cloud
 account, and no proprietary services. Optional integrations with well-known
 reconnaissance tools are supported but never mandatory.
 
-> **Project status: Phase 7 — OSINT and vulnerability intelligence (complete).**
+> **Project status: Phase 8 — reporting and comparison (complete).**
 > Phase 1 delivered configuration, logging, scope enforcement, the shared
 > HTTP/DNS layer, domain models, and the `version`, `doctor`, and `config`
 > commands. Phase 2 added SQLite storage with migrations, workspaces, profile
@@ -63,8 +63,12 @@ reconnaissance tools are supported but never mandatory.
 > also adds `vuln.cve` NVD lookups with versioned technology correlation,
 > `vuln.nuclei` integration for operator-supplied templates against authorized
 > targets, and `vuln.config` consolidation of header, TLS, and exposed-file
-> findings. No module executes an exploit. Reporting and comparison remain
-> planned for Phase 8; see [docs/ROADMAP.md](docs/ROADMAP.md).
+> findings. No module executes an exploit. Phase 8 adds a versioned,
+> immutable report document with redaction, JSON, Markdown, self-contained
+> CSP-safe HTML, and formula-guarded CSV renderers, deterministic scan
+> comparison, atomic owner-only report files, and confirmed workspace retention
+> cleanup with `VACUUM` support. `workspace export` and PDF reporting remain
+> deferred; see [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What works today
 
@@ -81,6 +85,10 @@ reconforge workspace show acme-lab
 reconforge workspace use acme-lab
 reconforge workspace update acme-lab --scope new-scope.yml
 reconforge workspace remove acme-lab
+reconforge workspace cleanup --older-than-days 30
+reconforge workspace cleanup --older-than-days 30 --confirm --vacuum
+reconforge report generate --format html --output report.html
+reconforge report compare --baseline scan_old --current scan_new --format json
 reconforge scan example.com
 reconforge scan example.com --module passive.dns
 reconforge scan example.com --module osint.github
@@ -117,9 +125,12 @@ same-scope crawler, bounded content discovery with soft-404 calibration,
 bounded backup-file discovery, query-parameter discovery with baseline and
 control comparison, virtual-host discovery, GraphQL endpoint detection with
 opt-in introspection, static JavaScript endpoint extraction, recursive
-directory discovery, and public GitHub repository intelligence. The remaining
-OSINT, vulnerability intelligence beyond CVE lookup, reporting, and
-`workspace export` remain planned. See [docs/PASSIVE.md](docs/PASSIVE.md) for the passive modules,
+directory discovery, public GitHub and cloud repository intelligence, NVD CVE
+correlation, operator-supplied Nuclei templates, configuration analysis,
+versioned reports in JSON/Markdown/HTML/CSV, deterministic scan comparison, and
+confirmed workspace retention cleanup. `workspace export` remains deferred, and
+there are no standalone `passive`, `active`, `subdomains`, `osint`, or `fuzz`
+subcommand groups yet. See [docs/PASSIVE.md](docs/PASSIVE.md) for the passive modules,
 [docs/OSINT.md](docs/OSINT.md) for GitHub intelligence,
 [docs/VULN.md](docs/VULN.md) for CVE lookup and technology correlation,
 [docs/SUBDOMAINS.md](docs/SUBDOMAINS.md) for subdomain discovery, wildcard
@@ -183,13 +194,14 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the full security model.
 | OSINT | public GitHub and cloud repository search with optional token, public-only metadata, Wikipedia company context, bounded document metadata parsing, historical asset correlation, and opt-in read-only cloud bucket indicators | Phase 7 complete |
 | Vulnerability intel | NVD CVE lookup with caching and pacing, optional API key, explicit CVE/CPE support, versioned technology correlation with vulnerable-CPE filtering, CISA KEV metadata, operator-supplied Nuclei templates with digest logging, and configuration analysis for headers, TLS, and exposed files | Phase 7 complete |
 | Vulnerability intel, future | broader cross-source exposure correlation | Backlog |
-| Reporting | JSON, Markdown, HTML, CSV; scan comparison | Planned (Phase 8) |
+| Reporting | versioned JSON, Markdown, self-contained HTML, and formula-guarded CSV reports; redaction; deterministic scan comparison; confirmed retention cleanup with optional `VACUUM` | Phase 8 complete |
+| Reporting, future | PDF reporting and `workspace export` | Backlog |
 | Integrations | Subfinder, Amass, HTTPX, Nmap, Naabu, FFUF, Nuclei | Planned (Phase 9) |
 | Plugins | versioned module manifest, entry-point discovery, explicit trust | Planned (Phase 9) |
 
 The foundation, storage, passive-recon, subdomain, active-recon,
-TCP port-scanning, `fuzz`, OSINT, and vulnerability-intelligence rows are
-implemented. Every other row above remains planned and is not a feature claim.
+TCP port-scanning, `fuzz`, OSINT, vulnerability-intelligence, and reporting
+rows are implemented. Backlog and planned rows above are not feature claims.
 
 ---
 
@@ -201,8 +213,9 @@ Available now:
 reconforge config     Inspect and validate configuration
 reconforge doctor     Check dependencies, tools, connectivity, and config
 reconforge version    Print version and build information
-reconforge workspace  Create, list, inspect, select, update, and remove workspaces
-reconforge scan       Run a profile, or selected passive modules, against a target
+reconforge workspace  Create, list, inspect, select, update, remove, and clean up workspaces
+reconforge scan       Run a profile, or selected modules, against a target
+reconforge report     Generate reports and compare scans
 ```
 
 The remaining command surface is the design contract for later phases and is
@@ -214,10 +227,9 @@ reconforge active     Active reconnaissance (requires authorized scope)
 reconforge subdomains Subdomain enumeration
 reconforge osint      Open-source intelligence
 reconforge fuzz       Content, parameter, and API discovery
-reconforge report     Render and compare reports
 ```
 
-Example of the scanning workflow (workspace and passive scan steps work today):
+Example of the scanning and reporting workflow:
 
 ```bash
 reconforge workspace create acme --scope scope.yml --authorization-ref TICKET-42
@@ -227,7 +239,9 @@ reconforge scan acme.example --module osint.github
 reconforge scan acme.example -m active.tech -m vuln.cve --authorized
 reconforge subdomains --workspace acme --domain acme.example --bruteforce  # planned
 reconforge active    --workspace acme --authorized            # planned
-reconforge report    --workspace acme --format html --output report.html  # planned
+reconforge --workspace acme report generate --format html --output report.html
+reconforge --workspace acme report compare --baseline scan_a --current scan_b
+reconforge --workspace acme workspace cleanup --older-than-days 30 --confirm
 ```
 
 ---

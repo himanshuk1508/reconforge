@@ -48,7 +48,13 @@ SQL files in `src/reconforge/storage/migrations/`:
 
 ```text
 0001_init.sql
+0002_reporting.sql
 ```
+
+`0002_reporting.sql` advances the schema to version `2` and adds indexes for
+severity-ordered finding listings, per-scan asset lookup through `asset_sources`,
+report registry queries, retention cleanup, and workspace audit queries. No table
+shape changes were required.
 
 Rules:
 
@@ -72,7 +78,7 @@ Rules:
 | `findings` | Structured findings, unique per `(workspace_id, dedupe_key)`. |
 | `cache` | Provider payload cache with expiry; credentials are never stored. |
 | `audit_log` | Queryable audit events. |
-| `reports` | Generated report metadata (used in a later phase). |
+| `reports` | Generated report and comparison metadata: workspace, optional headline scan, format, absolute output path, and creation time. |
 
 JSON columns store sorted, compact JSON so rows are stable and inspectable with
 plain SQLite tooling.
@@ -94,6 +100,19 @@ Storage uses them as the upsert keys:
 
 Normalization happens before storage, so scope decisions, deduplication, and
 report rows all agree on what a host, address, or URL is.
+
+## Listing, pagination, and report registry
+
+- `Storage.list_assets`, `list_findings`, `list_scans`, `list_reports`,
+  `list_assets_for_scan`, and `list_audit` accept `limit`/`offset` pagination;
+  matching `count_*` helpers return totals so reporting can cap and truncate
+  deterministically.
+- `list_findings` orders by severity (`critical` through `info`), then title and
+  id. `list_assets_for_scan` resolves exact per-scan observations through
+  `asset_sources` and deduplicates repeated observations.
+- `Storage.create_report`, `get_report`, and `list_reports` manage the report
+  registry. Report and comparison files are recorded as metadata and paths only;
+  rendered bytes are not archived in SQLite.
 
 ## Scan lifecycle and checkpoints
 
@@ -140,12 +159,34 @@ are recorded.
 A torn final JSONL line after a crash is skipped when reading the file; the
 database copy remains authoritative for queries.
 
+## Retention and cleanup
+
+`Storage.cleanup_workspace` (exposed as `reconforge workspace cleanup`) computes
+a dry-run plan first; rows and files are deleted only when the caller confirms.
+With a cutoff of `now - older_than_days`, cleanup selects:
+
+- terminal scans (`completed`, `partial`, `failed`, `cancelled`) whose
+  `COALESCE(finished_at, started_at)` is older than the cutoff; running and
+  pending scans are never removed;
+- assets and findings whose `last_seen` is older than the cutoff;
+- report registry rows whose `created_at` is older than the cutoff;
+- expired provider cache rows (`expires_at <= now`).
+
+Audit records are never deleted by retention cleanup. When confirmed, the
+workspace service removes report files only when the recorded path resolves
+inside `<workspace>/reports/`; paths outside that directory are reported as
+skipped. `Storage.vacuum()` / `VACUUM` runs only on confirmed cleanup with
+`--vacuum`. Deletions are ordinary SQLite `DELETE`s and file unlinks, not secure
+overwrites.
+
 ## Backup and retention
 
 - Stop long-running commands before copying the database, or copy the `-wal` and
   `-shm` files together with the main file.
 - The JSONL audit file can be copied independently.
-- Retention, `VACUUM`, and report cleanup are planned for Phase 8.
+- `storage.retention_days` (or `RECONFORGE_STORAGE_RETENTION_DAYS`) supplies the
+  default cutoff days for `workspace cleanup`, but cleanup still previews unless
+  `--confirm` is passed; the default is unset (keep data until deleted).
 - Workspace deletion cascades through the database. Files are removed separately
   by the workspace service.
 
@@ -155,7 +196,8 @@ database copy remains authoritative for queries.
 - No encryption at rest; file permissions and full-disk encryption are the
   protection boundary.
 - Provider responses are cached through `Storage.get_cached_payload`,
-  `Storage.put_cached_payload`, and `Storage.prune_provider_cache`; the `reports`
-  table still waits for the reporting phase.
+  `Storage.put_cached_payload`, and `Storage.prune_provider_cache`.
+- Rendered report and comparison bytes are stored only as files; SQLite records
+  their metadata and paths.
 - The `scan` command persists through this storage layer; checkpoint and resume
   behaviour is covered by the engine and CLI tests.

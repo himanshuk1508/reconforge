@@ -10,9 +10,12 @@ crawling, optional scope-guarded screenshots, bounded content discovery,
 backup-file discovery, query-parameter discovery with baseline and control
 comparison, API document detection, virtual-host discovery, GraphQL endpoint
 detection with opt-in introspection, static JavaScript endpoint extraction,
-recursive directory discovery, public GitHub repository intelligence, and NVD CVE
-lookup with versioned technology correlation are available; the remaining OSINT,
-reporting, and `workspace export` remain planned.
+recursive directory discovery, public GitHub and cloud repository intelligence,
+NVD CVE lookup with versioned technology correlation, versioned reports in JSON,
+Markdown, HTML, and CSV, deterministic scan comparison, and confirmed workspace
+retention cleanup are available; `workspace export` remains deferred and there
+are no standalone `passive`, `active`, `subdomains`, `osint`, or `fuzz` command
+groups yet.
 
 The entry point is the `reconforge` console script:
 
@@ -167,6 +170,7 @@ reconforge workspace current
 reconforge workspace use SLUG
 reconforge workspace update SLUG --scope FILE [--authorization-ref REF]
 reconforge workspace remove SLUG [--keep-files]
+reconforge workspace cleanup [SLUG] [--older-than-days N] [--confirm] [--vacuum]
 ```
 
 - `create` validates the scope file, writes `workspace.yml` and `scope.yml` with
@@ -182,6 +186,17 @@ reconforge workspace remove SLUG [--keep-files]
   with the new digest and authorization reference.
 - `remove` deletes the database record and, by default, the workspace files.
   `--keep-files` keeps the files for archival.
+- `cleanup` previews retention cleanup by default and deletes only when
+  `--confirm` is passed. `--older-than-days` accepts `1`–`3650` and falls back to
+  `storage.retention_days` when omitted; if neither is set the command fails with
+  `input.invalid`. Confirmed cleanup deletes terminal scans older than the
+  cutoff, assets and findings whose `last_seen` is older than the cutoff, report
+  records older than the cutoff, and expired provider cache entries. Report files
+  are removed only when their recorded path resolves inside
+  `<workspace>/reports/`; paths outside that directory are reported as skipped.
+  Audit records are never deleted, and `VACUUM` runs only with `--vacuum` after a
+  confirmed cleanup. Both previews and applies are audited as
+  `workspace.cleanup`.
 
 All workspace commands support the global `--json` flag. Successful JSON output
 uses `{"ok": true, ...}`; errors use the same shape as other commands.
@@ -347,6 +362,90 @@ directory level at a time, accepting only directory-like hits as new seeds and
 stopping at the configured depth, directory, and candidate caps. See
 [FUZZ.md](FUZZ.md) for bounds, wordlist format, and soft-404 behaviour.
 
+## `reconforge report`
+
+Generates redacted, versioned workspace reports and deterministic scan
+comparisons from data already stored in SQLite. Reporting only reads scan state;
+it never runs modules or mutates scans, assets, or findings.
+
+### `report generate`
+
+```text
+reconforge report generate [SLUG]
+                           [--format json|markdown|md|html|csv]
+                           [--output PATH|-]
+                           [--scan SCAN_ID]
+                           [--max-assets N] [--max-findings N]
+                           [--force]
+```
+
+- `SLUG` defaults to the selected workspace.
+- `--format`, `-f` defaults to `json` when global `--json` is set, otherwise
+  `markdown`; `md` is an alias for `markdown`.
+- `--scan` headlines the report with a specific scan in the workspace and fails
+  with `scan.not_found` if it does not exist there. When omitted, the latest
+  scan is used. Asset and finding sections cover the current workspace inventory,
+  not just the headline scan's observations.
+- `--max-assets` (default `10000`) and `--max-findings` (default `5000`) cap the
+  included rows. Totals and truncation flags remain accurate, and the report
+  records a limitation when a listing was capped. Findings are ordered by
+  severity (`critical` to `info`), title, and id.
+- Without `--output`, a file named
+  `report-<scan-id-or-slug>-<YYYYMMDDTHHMMSSZ>.<ext>` is written under
+  `<workspace>/reports/`. Explicit output paths are resolved by the operator and
+  written atomically as UTF-8 with mode `0600` on POSIX systems. An existing file
+  is refused with `report.error` unless `--force` is passed.
+- `--output -` streams the rendered report to stdout without writing a file or
+  recording a `reports` row. Streamed output is the raw report, not the CLI JSON
+  envelope.
+- File output records a row in the workspace `reports` table and writes a
+  `report.generated` audit event. JSON mode prints
+  `{"ok": true, "report": {...}, "scan_id": ..., "truncated": {...}}` for file
+  output.
+
+The report document has `kind: "reconforge.report"` and `schema_version: 1`, and
+includes workspace and authorization metadata, the scope digest and rules, the
+headline scan and module runs, methodology, summary counts, capped asset and
+finding listings, limitations, tool versions, and an appendix describing
+redaction and caps. Dynamic strings, mapping values, and sensitive URL query
+parameters pass through the redaction pass before rendering; control characters
+are stripped and long strings are bounded.
+
+HTML reports are self-contained, autoescaped, include a restrictive Content
+Security Policy meta tag (`default-src 'none'` with inline styles only), and
+load no remote assets. Markdown escapes table-breaking characters and embeds no
+raw HTML. CSV export writes one row per asset and finding and prefixes
+formula-leading cells (`=`, `+`, `-`, `@`, tab, CR, LF, and leading whitespace
+variants) with `'`.
+
+### `report compare`
+
+```text
+reconforge report compare [SLUG] --baseline SCAN_ID --current SCAN_ID
+                          [--format json|markdown|md]
+                          [--output PATH|-] [--force]
+```
+
+- `--baseline` and `--current` are required scan ids in the workspace, with the
+  baseline started before the current scan. Comparing a scan with itself, a
+  reversed pair, or a scan from another workspace fails with `input.invalid`.
+- `--format` accepts `json` or `markdown` (`md` alias) and defaults to `json`
+  when global `--json` is set, otherwise `markdown`.
+- Omitting `--output` or passing `-` streams the rendered comparison to stdout
+  and records only the `report.compared` audit event. Writing to a file is
+  atomic with mode `0600`, requires `--force` to overwrite, records a `reports`
+  row with format `comparison-json` or `comparison-markdown`, and with `--json`
+  prints `{"ok": true, "report": {...}, "summary": {...}}`.
+
+Comparison output has `kind: "reconforge.comparison"`, `schema_version: 1`, and
+no `generated_at` field, so identical inputs produce identical JSON and
+Markdown; the output is redacted. Asset deltas are exact per-scan observations
+from `asset_sources` and classify each workspace asset as `new`, `resolved`, or
+`persistent`. Findings do not have per-scan snapshots; finding deltas are a
+documented heuristic based on `first_seen`/`last_seen` interval overlap with each
+scan's time window. Comparison output is capped and reports truncation flags and
+limitations when limits apply.
+
 ## Exit codes
 
 | Code | Meaning |
@@ -360,17 +459,21 @@ stopping at the configured depth, directory, and candidate caps. See
 
 `config` validation errors and invalid CLI usage exit with `2`; `doctor` exits
 with `1` when a check fails; `scan` maps its final status to `0`, `4`, `1`, or
-`130`.
+`130`. `report` format/input validation errors exit with `2`, a missing scan
+exits with `1`, and an existing report file without `--force` exits with `1` and
+code `report.error`. `workspace cleanup` validation errors exit with `2`.
 
 ## Status
 
 Implemented now: `version`, `doctor`, `config show|validate|paths`,
-`workspace create|list|show|current|use|update|remove`, and `scan` with
-thirty-three built-in modules: eleven Phase 3 passive modules, one Phase 7 OSINT
-module, four subdomain modules, nine Phase 5 active modules, and the eight
-Phase 6 `fuzz` modules.
+`workspace create|list|show|current|use|update|remove|cleanup`,
+`report generate|compare`, and `scan` with forty-one built-in modules: eleven
+passive modules, four subdomain modules, nine active modules, eight `fuzz`
+modules, six OSINT modules, and three vulnerability-intelligence modules.
 
-Not implemented yet: standalone subdomain permutation/validation modules,
-well-known-path technology probes, the remaining OSINT and
-vulnerability-intelligence modules, `report`, and `workspace export`.
-The help output intentionally describes only the available surface.
+Not implemented yet: standalone subcommand groups (`passive`, `active`,
+`subdomains`, `osint`, `fuzz`), standalone subdomain permutation/validation
+modules and shard resumption, well-known-path technology probes, authenticated
+sessions, full-page/video capture, broader cross-source exposure correlation,
+PDF reporting, `workspace export`, and POSIX signal wiring. The help output
+intentionally describes only the available surface.

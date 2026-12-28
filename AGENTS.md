@@ -331,9 +331,37 @@ A change is done only when all of the following are true:
   - `vuln.config` is network-free and consolidates missing/weak security
     headers, weak/expired/untrusted TLS, and confirmed sensitive-looking files
     from assets emitted by earlier active and fuzz modules.
-- The remaining Phase 7 follow-up work is broader cross-source exposure
-  correlation. Reporting, comparison, and broader active reconnaissance modules
-  do not exist yet. Do not claim otherwise.
+- **Phase 8 (complete):** `reporting.document` defines the immutable, redacted
+  `ReportDocument` (`kind: "reconforge.report"`, `schema_version: 1`);
+  `reporting.redact` strips control characters, redacts secret-shaped values,
+  sensitive keys, and sensitive URL query parameters, and bounds strings to 4096
+  characters; `reporting.builder` reads only through async `Storage`, defaults
+  to the latest scan, paginates with caps (`max_assets=10000`,
+  `max_findings=5000`), and records truncation. JSON, Markdown, self-contained
+  CSP-safe Jinja2 HTML (`default-src 'none'`, no scripts or remote assets,
+  autoescaped), and formula-guarded CSV renderers share that document.
+  `reporting.comparison` produces deterministic, redacted JSON/Markdown
+  comparisons (`kind: "reconforge.comparison"`, no `generated_at`): asset deltas
+  use exact `asset_sources` observations and finding deltas use a documented
+  `first_seen`/`last_seen` interval heuristic. `reporting.output.write_atomic`
+  writes report files atomically with mode `0600`. Migration
+  `0002_reporting.sql` adds reporting/comparison/cleanup indexes (schema version
+  2); storage adds pagination/counts, severity-ordered findings, per-scan asset
+  lookup, the report registry, cleanup planning (`storage.retention.py`), and
+  `VACUUM`. CLI adds `report generate`, `report compare`, and
+  `workspace cleanup` (preview by default; deletion only with `--confirm`;
+  report-file removal confined to `<workspace>/reports/`; audit records never
+  deleted; `--vacuum` opt-in) with `report.generated`, `report.compared`, and
+  `workspace.cleanup` audit events. Optional `storage.retention_days`
+  (`RECONFORGE_STORAGE_RETENTION_DAYS`, 1–3650, default unset) supplies the cleanup
+  default. Golden fixtures live in `tests/fixtures/reporting/`. Verified on WSL
+  Ubuntu with Python 3.12.16.
+- Deferred and not implemented: `workspace export`, POSIX signal wiring,
+  standalone subcommand groups (`passive`, `active`, `subdomains`, `osint`,
+  `fuzz`), standalone subdomain permutation/validation modules and shard-level
+  resumption, well-known-path technology probes, authenticated sessions,
+  full-page/video capture, PDF reporting, and broader cross-source exposure
+  correlation. Do not claim otherwise.
 
 See `docs/ROADMAP.md` for the full sequence and `docs/ARCHITECTURE.md` for the
 design the implementation must follow.

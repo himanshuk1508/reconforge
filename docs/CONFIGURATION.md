@@ -53,7 +53,7 @@ Top-level keys:
 | `offline` | boolean | `false` | Disables network operations when supported. |
 | `http` | mapping | see below | HTTP client policy. |
 | `rate_limit` | mapping | see below | Global and per-host limits. |
-| `storage` | mapping | see below | Database location and name. |
+| `storage` | mapping | see below | Database location, name, and retention preset. |
 | `logging` | mapping | see below | Log level and format. |
 | `tools` | mapping | see below | Optional external-tool policy. |
 | `plugins` | mapping | see below | Plugin loading policy. |
@@ -97,6 +97,7 @@ exceed the configured request rate.
 | --- | --- | --- | --- |
 | `data_dir` | string or null | `null` | Relative paths resolve from the working directory; XDG data directory is the fallback. |
 | `db_name` | string | `reconforge.db` | Plain file name; must end in `.db`, `.sqlite`, or `.sqlite3`. |
+| `retention_days` | integer or null | `null` | Optional cleanup default in days, `1`–`3650`. Used by `workspace cleanup` when `--older-than-days` is omitted; cleanup still previews unless `--confirm` is passed. |
 
 ### `logging`
 
@@ -187,6 +188,7 @@ Configuration overrides:
 | `RECONFORGE_BURST` | `rate_limit.burst` | integer |
 | `RECONFORGE_MAX_CONCURRENCY` | `rate_limit.max_concurrency` | integer |
 | `RECONFORGE_DB_NAME` | `storage.db_name` | string |
+| `RECONFORGE_STORAGE_RETENTION_DAYS` | `storage.retention_days` | integer |
 | `RECONFORGE_LOG_LEVEL` | `logging.level` | string |
 | `RECONFORGE_JSON_LOGS` | `logging.json_logs` | boolean |
 | `RECONFORGE_TOOLS_ENABLED` | `tools.enabled` | boolean |
@@ -231,6 +233,7 @@ rate_limit:
 storage:
   data_dir: null
   db_name: reconforge.db
+  retention_days: null
 
 logging:
   level: INFO

@@ -30,6 +30,10 @@ reconforge workspace update acme-lab --scope new-scope.yml \
 
 # Remove the record and files. Use --keep-files to retain documents.
 reconforge workspace remove acme-lab
+
+# Preview retention cleanup, then apply it explicitly.
+reconforge workspace cleanup --older-than-days 30
+reconforge workspace cleanup --older-than-days 30 --confirm --vacuum
 ```
 
 `create` selects the new workspace by default. Use `--no-use` when preparing
@@ -55,7 +59,8 @@ ${XDG_DATA_HOME:-~/.local/share}/reconforge/
 └── workspaces/
     └── acme-lab/
         ├── workspace.yml   # metadata + workspace config, 0600
-        └── scope.yml       # authoritative scope, 0600
+        ├── scope.yml       # authoritative scope, 0600
+        └── reports/        # generated report and comparison files, 0600
 ```
 
 The directory is created with mode `0700`; files are written atomically with mode
@@ -111,10 +116,26 @@ operation and records `workspace.scope_updated` in the audit trail.
 The workspace scope is separate from configuration. There is no generic config
 key such as `scope:` that can replace it.
 
+## Reports and retention cleanup
+
+`reconforge report generate` writes report files into `<workspace>/reports/` by
+default and records their metadata and paths in the `reports` table.
+`reconforge report compare` can stream to stdout or write a file atomically with
+mode `0600`. Report generation and comparison never mutate scan state.
+
+`reconforge workspace cleanup` previews by default. With `--confirm` it deletes
+terminal scans older than the cutoff, assets and findings whose `last_seen` is
+older than the cutoff, stale report rows, expired provider cache rows, and report
+files whose resolved path is inside `<workspace>/reports/`. Paths outside that
+directory are left untouched and reported as skipped. Audit records are never
+deleted, and `--vacuum` runs SQLite `VACUUM` only after a confirmed cleanup.
+When `--older-than-days` is omitted, the command uses
+`storage.retention_days`; if neither is configured it exits with `input.invalid`.
+
 ## Audit events
 
-Workspace operations write to both the SQLite `audit_log` table and the
-append-only JSONL audit file:
+Workspace and report operations write to both the SQLite `audit_log` table and
+the append-only JSONL audit file:
 
 | Action | When |
 | --- | --- |
@@ -122,6 +143,9 @@ append-only JSONL audit file:
 | `workspace.selected` | The current pointer changes. |
 | `workspace.scope_updated` | A new scope is accepted. |
 | `workspace.deleted` | A workspace is removed. |
+| `workspace.cleanup` | A cleanup preview or confirmed cleanup runs. |
+| `report.generated` | A report is generated (file or stdout). |
+| `report.compared` | Two scans are compared (file or stdout). |
 
 Audit records contain the workspace ID, target path or slug, the scope digest,
 and the authorization reference. They never contain credentials or full scope
@@ -129,10 +153,10 @@ contents.
 
 ## Current limitations
 
-- `workspace export` is planned with the reporting work.
-- The CLI `scan` command consumes a workspace and its stored scope; passive,
-  subdomain discovery, `subdomain.merge`, and `subdomain.alive` modules are
-  implemented, while broader active scanning and reporting are not.
+- `workspace export` remains deferred; reporting uses `reconforge report`.
+- Standalone subdomain permutation/validation modules, shard-level resumption,
+  authenticated sessions, full-page/video capture, broader cross-source exposure
+  correlation, and PDF reporting are not implemented.
 - Renaming a workspace is not supported; create a new one and update the scope.
 - There is no multi-user access control. Database and file permissions are the
   local protection boundary.

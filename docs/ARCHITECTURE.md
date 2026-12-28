@@ -599,8 +599,10 @@ SQLite in WAL mode, `foreign_keys=ON`, `busy_timeout=5000`, single writer
 connection owned by the storage layer, schema versioned with `PRAGMA user_version`
 and forward-only migrations in `src/reconforge/storage/migrations/`.
 
-The authoritative schema is
-`src/reconforge/storage/migrations/0001_init.sql`. Implemented tables:
+The authoritative schema is the ordered pair of forward-only migrations
+`src/reconforge/storage/migrations/0001_init.sql` and `0002_reporting.sql`
+(schema version `2`). `0002_reporting.sql` adds reporting, comparison, and
+cleanup indexes without changing table shapes. Implemented tables:
 
 ```text
 workspaces      scans          module_runs    assets
@@ -626,12 +628,20 @@ Notes:
   in `value`, and provider-specific extras in `attributes_json`.
 - Every JSON column is encoded with sorted keys, so rows are stable and
   inspectable.
-- `scan comparison` is a query over `scans`, `assets`, and `findings` filtered by
-  workspace and time; no separate comparison tables.
+- Scan comparison has no separate tables. Asset deltas are exact per-scan
+  observations from `asset_sources`; finding deltas use a documented
+  `first_seen`/`last_seen` interval-overlap heuristic because findings do not
+  retain per-scan snapshots.
+- Reports are stored as files under `<workspace>/reports/` with metadata and
+  paths in the `reports` table; rendered bytes are not archived in SQLite.
 - Cache entries store redacted provider payloads and never credentials.
 - Database file permissions are `0600`; the data directory is `0700`.
-- A `VACUUM`/retention command is planned for Phase 8; retention defaults keep
-  everything unless configured otherwise.
+- Retention cleanup defaults to preview and deletes only on explicit
+  confirmation; `storage.retention_days` is optional and unset by default.
+  Cleanup removes terminal scans, assets/findings not seen since the cutoff,
+  stale report rows, and expired cache rows, plus report files only inside the
+  workspace reports directory. Audit records are never deleted. `VACUUM` is
+  opt-in after confirmed cleanup.
 
 ---
 
@@ -715,7 +725,7 @@ database that stores the workspace index.
 | Config | `${XDG_CONFIG_HOME:-~/.config}/reconforge/config.yml` |
 | Data | `${XDG_DATA_HOME:-~/.local/share}/reconforge/` |
 | Database | `<data>/reconforge.db` |
-| Workspaces | `<data>/workspaces/<slug>/` |
+| Workspaces | `<data>/workspaces/<slug>/` (documents and `reports/`) |
 | Cache | `${XDG_CACHE_HOME:-~/.cache}/reconforge/` |
 | Logs / audit | `${XDG_STATE_HOME:-~/.local/state}/reconforge/` |
 
@@ -751,8 +761,10 @@ Two distinct streams:
 - **Audit log** (append-only JSONL in the state directory, plus the
   `audit_log` table): authorization confirmations, scope denials, redirect
   rejections, external tool executions, plugin trust decisions, config changes,
-  and report exports. Records are timestamped in UTC, include the scan ID, and
-  never contain secrets or full response bodies.
+  report generation/comparison (`report.generated`, `report.compared`), workspace
+  cleanup previews/applies (`workspace.cleanup`), and workspace deletions.
+  Records are timestamped in UTC, include the scan ID, and never contain secrets
+  or full response bodies.
 
 Log records use `reconforge.<component>` loggers and key/value extras rather than
 string interpolation, so they remain machine-parseable.
@@ -761,20 +773,42 @@ string interpolation, so they remain machine-parseable.
 
 ## 16. Reporting
 
-`reporting.builder` reads from storage and produces an immutable
-`ReportDocument` (workspace metadata, scan summary, asset inventory, findings,
-scope decisions, tool usage). Renderers are pure functions over that document:
+`reporting.builder` reads from storage through the async `Storage` facade only
+and produces an immutable `ReportDocument` (`kind: "reconforge.report"`,
+`schema_version: 1`) with workspace metadata, authorization and scope rules, the
+headline scan and module runs, methodology, summary counts, capped asset and
+finding listings, limitations, tool versions, and an appendix. Reading is
+paginated (`page_size = 500`) and capped (`max_assets = 10000`,
+`max_findings = 5000`); truncation is recorded in totals, flags, and limitations.
+Builder defaults to the latest scan, accepts an explicit `scan_id`, and never
+mutates scan state.
+
+Before the document is built, every dynamic string, mapping value, and URL query
+parameter passes through `reporting.redact`: control characters and ANSI escapes
+are stripped, credential-shaped values and sensitive keys/query parameters become
+`***`, and strings are bounded to 4096 characters.
+
+Renderers are pure functions over the document:
 
 | Renderer | Notes |
 | --- | --- |
-| JSON | Versioned schema (`schema_version`), stable ordering, ISO-8601 UTC timestamps |
-| Markdown | Summary tables, findings grouped by severity, scope and limitations section |
-| HTML | Jinja2 with autoescaping, no remote assets, self-contained CSS, CSP meta tag |
-| CSV | One row per asset/finding, UTF-8 BOM optional, formula-injection guard |
+| JSON | Versioned schema (`schema_version: 1`), stable ordering, ISO-8601 UTC timestamps |
+| Markdown | Summary tables, findings grouped by severity, scope and limitations; escapes table-breaking characters and embeds no raw HTML |
+| HTML | Jinja2 with autoescaping and strict undefined values, no remote assets or scripts, self-contained CSS, restrictive CSP meta tag |
+| CSV | One row per asset/finding, UTF-8 BOM optional, prefixes formula-leading cells including leading-whitespace/control variants |
 
 All reports include an authorization statement, the scope digest, scan profile,
 tool versions, and a "limitations" section so results are not over-interpreted.
-PDF is a future optional extra and must not add a mandatory dependency.
+The CLI writes files atomically with mode `0600` (refusing overwrite without
+`--force`), records metadata in `reports`, and audits `report.generated`.
+Streaming to stdout leaves no report row.
+
+`reporting.comparison` produces a deterministic `ComparisonDocument`
+(`kind: "reconforge.comparison"`, `schema_version: 1`) with no `generated_at`
+field. It renders JSON and Markdown, is redacted, caps its item lists, and
+classifies assets and findings as new/resolved/persistent. Asset deltas use exact
+`asset_sources` observations; finding deltas are heuristic interval-overlap
+matches. PDF is a future optional extra and must not add a mandatory dependency.
 
 ---
 
@@ -809,6 +843,7 @@ ReconForgeError
 │   └── ScanStateError
 ├── ProfileError
 ├── AuditError
+├── ReportError
 ├── PluginError
 └── ScanCancelled
 ```
@@ -872,8 +907,9 @@ reconforge/
 │       │   ├── render.py         # Rich tables, progress, summary panels
 │       │   └── commands/
 │       │       ├── scan.py           # implemented in Phase 3
+│       │       ├── report.py         # implemented in Phase 8
 │       │       ├── passive.py / active.py / subdomains.py             # planned
-│       │       ├── osint.py / fuzz.py / report.py                     # planned
+│       │       ├── osint.py / fuzz.py                                 # planned
 │       │       └── config.py / doctor.py / version.py / workspace.py
 │       ├── core/                 # Phase 1-2
 │       │   ├── context.py        # ExecutionContext, sink protocol
@@ -945,12 +981,18 @@ reconforge/
 │       │   ├── records.py        # typed row conversion and JSON encoding
 │       │   ├── repositories.py   # SQL helpers (caller owns transactions)
 │       │   ├── storage.py        # async facade over to_thread
+│       │   ├── retention.py      # cleanup planning and database deletes
 │       │   ├── migrations/0001_init.sql
+│       │   ├── migrations/0002_reporting.sql
 │       │   └── audit.py          # append-only JSONL audit trail
 │       ├── reporting/            # Phase 8
+│       │   ├── document.py       # immutable versioned report model
+│       │   ├── redact.py         # secret sanitization and string bounds
 │       │   ├── builder.py
 │       │   ├── json_report.py / markdown_report.py / html_report.py
 │       │   ├── csv_export.py
+│       │   ├── comparison.py     # deterministic scan comparison
+│       │   ├── output.py         # atomic 0600 writer
 │       │   └── templates/
 │       ├── plugins/              # Phase 9
 │       │   ├── loader.py
@@ -1041,7 +1083,12 @@ POSIX process groups. Windows is not a supported target for v1.
    per scan, created lazily, serialized with a lock and closed by the scan context.
 4. **Plugin isolation** — document in-process trust for 1.0, or invest in
    subprocess sandboxing? Decide in Phase 9.
-5. **Report storage** — keep reports only as files, or also archive rendered
-   bytes in SQLite for comparison? Decide in Phase 8.
-6. **Data retention** — default retention policy and secure deletion semantics.
-   Decide in Phase 8.
+5. **Report storage** — resolved in Phase 8: rendered report bytes stay as files
+   under `<workspace>/reports/`; SQLite stores only report metadata and paths.
+   Comparison reads `asset_sources` and finding timestamps rather than archived
+   report bodies.
+6. **Data retention** — resolved in Phase 8: default retention is unset (keep
+   until deleted); `storage.retention_days` supplies an optional cutoff;
+   cleanup previews unless explicitly confirmed, removes report files only inside
+   `<workspace>/reports/`, never deletes audit records, and runs `VACUUM` only
+   when requested. Deletion is normal SQLite/file removal, not secure erasure.

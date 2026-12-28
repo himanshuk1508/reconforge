@@ -323,10 +323,19 @@ defined in code. The `deep` profile still bounds rates and concurrency.
 
 - Core dependencies are permissively licensed and documented in
   `docs/THIRD_PARTY.md`.
-- Direct dependencies use compatible version ranges; a lock file and hashes are
-  planned for reproducible installs before 1.0.
-- CI (once configured) runs linting, typing, tests, and a dependency audit.
-- Releases are tagged and checksummed; an SBOM is planned for the 1.0 release.
+- Direct dependencies use compatible version ranges. The 1.0 release does not
+  ship a lock file or hash-pinned requirement set; dependency versions are
+  resolved from the configured package index at install time.
+- No hosted CI workflow is configured in this repository yet. The local gates
+  required before tagging (`ruff`, `ruff format --check`, `mypy src`, offline
+  tests, install verification, and benchmarks) are recorded in
+  [RELEASE.md](RELEASE.md).
+- Release artifacts are covered by a SHA-256 `SHA256SUMS` manifest produced by
+  `scripts/checksums.py`, and a CycloneDX JSON SBOM produced from a clean
+  runtime install by `scripts/sbom.py`; see [RELEASE.md](RELEASE.md). A separate
+  automated dependency-vulnerability audit is not part of the 1.0 tooling.
+- Release tags are intended to be signed by the maintainer with `git tag -s`;
+  the current status is recorded in [RELEASE.md](RELEASE.md).
 - No post-install scripts are used by the ReconForge package itself.
 
 ---

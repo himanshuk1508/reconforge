@@ -1,0 +1,66 @@
+name: Bug report
+description: Report reproducible incorrect behaviour in ReconForge.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not report security vulnerabilities in a public issue. Follow the
+        repository's `SECURITY.md` or `docs/SECURITY.md` reporting guidance
+        instead. Remove secrets, tokens, private hostnames, and customer data
+        from logs.
+  - type: input
+    id: version
+    attributes:
+      label: ReconForge version
+      description: Output of `reconforge version`.
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Operating system and Python version
+      description: Distribution/version, kernel or WSL, and Python version.
+      placeholder: "Ubuntu 26.04, Python 3.12.16"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the configuration/scope/profile used, with secrets removed.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+      description: Include the exact error message and exit code where possible.
+    validations:
+      required: true
+  - type: dropdown
+    id: authorization
+    attributes:
+      label: Did this involve active scanning?
+      options:
+        - "No (offline, passive, reporting, or configuration)"
+        - "Yes, against a system or lab I am authorized to test"
+        - "Not sure"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or output
+      description: Optional. Remove credentials, private hostnames, and customer data.
+      render: text
+    validations:
+      required: false

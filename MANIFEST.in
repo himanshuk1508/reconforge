@@ -1,5 +1,11 @@
 include LICENSE
 include README.md
 include AGENTS.md
+include CHANGELOG.md
+include CONTRIBUTING.md
 recursive-include docs *.md *.1
 recursive-include packaging *
+recursive-include scripts *.py *.sh
+recursive-include examples *
+recursive-include tests *.py
+recursive-include tests/fixtures *

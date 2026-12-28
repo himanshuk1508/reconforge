@@ -1,0 +1,55 @@
+name: Feature request
+description: Propose an authorized reconnaissance improvement or new capability.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ReconForge does not implement exploitation, credential attacks, password
+        spraying, denial of service, persistence, or detection-evasion features.
+        Do not report security vulnerabilities here; see the security policy.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What authorized workflow is difficult or unsupported today?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: Describe behaviour, inputs, outputs, and safety bounds.
+    validations:
+      required: true
+  - type: textarea
+    id: safety
+    attributes:
+      label: Scope, authorization, and safety impact
+      description: |
+        Which actions contact a target? What scope/Method/port checks apply?
+        What bounds, timeouts, and rate limits should exist? Does it need
+        authorization and `--authorized`?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: ReconForge version
+      description: Output of `reconforge version`, if relevant.
+    validations:
+      required: false
+  - type: checkboxes
+    id: contribution
+    attributes:
+      label: Contribution
+      options:
+        - label: I am willing to help implement or test this change.
+          required: false

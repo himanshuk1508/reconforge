@@ -24,8 +24,12 @@ they are invoked as optional separate processes at the operator's discretion.
 | [PyYAML](https://pypi.org/project/PyYAML/) | Configuration and scope files | MIT | `safe_load` only |
 | [tldextract](https://pypi.org/project/tldextract/) | Public suffix / registrable domain handling | BSD-3-Clause | May fetch the Public Suffix List on first use; offline snapshot support is an open question (ADR 21.1) |
 
-Transitive dependencies are resolved by pip and retain their own licences. A
-complete dependency inventory and SBOM is planned for the 1.0 release.
+Transitive dependencies are resolved by pip and retain their own licences. For
+release artifacts, a CycloneDX 1.5 JSON SBOM listing the resolved runtime
+dependency closure and recorded licence metadata is generated from a clean
+runtime install with [`scripts/sbom.py`](../scripts/sbom.py); see
+[RELEASE.md](RELEASE.md) for the release procedure. Development and browser
+extras are excluded from the runtime SBOM.
 
 Python itself is distributed under the PSF License Agreement. SQLite is in the
 public domain.

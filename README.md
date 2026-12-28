@@ -12,7 +12,7 @@ ReconForge is free and open source. It requires no paid subscriptions, no cloud
 account, and no proprietary services. Optional integrations with well-known
 reconnaissance tools are supported but never mandatory.
 
-> **Project status: Phase 8 — reporting and comparison (complete).**
+> **Project status: Phase 9 — integrations, plugins, and hardening (complete).**
 > Phase 1 delivered configuration, logging, scope enforcement, the shared
 > HTTP/DNS layer, domain models, and the `version`, `doctor`, and `config`
 > commands. Phase 2 added SQLite storage with migrations, workspaces, profile
@@ -67,7 +67,12 @@ reconnaissance tools are supported but never mandatory.
 > immutable report document with redaction, JSON, Markdown, self-contained
 > CSP-safe HTML, and formula-guarded CSV renderers, deterministic scan
 > comparison, atomic owner-only report files, and confirmed workspace retention
-> cleanup with `VACUUM` support. `workspace export` and PDF reporting remain
+> cleanup with `VACUUM` support. Phase 9 adds a shared bounded external-tool
+> runner, adapters for Subfinder, Amass, HTTPX, Nmap, Naabu, FFUF, and Nuclei,
+> a `doctor --tools` capability matrix, opt-in plugin loading with manifest,
+> entry-point discovery, distribution digest allowlisting, API-version and
+> contract checks, audit records, and packaging assets (man page, shell
+> completions, and distro notes). `workspace export` and PDF reporting remain
 > deferred; see [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What works today
@@ -76,6 +81,8 @@ reconnaissance tools are supported but never mandatory.
 reconforge --help
 reconforge version
 reconforge doctor
+reconforge doctor --tools
+reconforge doctor --no-tools
 reconforge config validate
 reconforge config paths
 reconforge --json config show
@@ -113,6 +120,7 @@ reconforge scan example.com -m fuzz.vhosts --authorized
 reconforge scan example.com -m fuzz.graphql --authorized
 reconforge scan example.com -m fuzz.js --authorized
 reconforge scan example.com -m fuzz.recursive --authorized
+reconforge scan example.com -m example.my_module --allow-plugin my-package
 ```
 
 The CLI exposes environment/configuration inspection, workspace lifecycle, the
@@ -127,8 +135,11 @@ control comparison, virtual-host discovery, GraphQL endpoint detection with
 opt-in introspection, static JavaScript endpoint extraction, recursive
 directory discovery, public GitHub and cloud repository intelligence, NVD CVE
 correlation, operator-supplied Nuclei templates, configuration analysis,
-versioned reports in JSON/Markdown/HTML/CSV, deterministic scan comparison, and
-confirmed workspace retention cleanup. `workspace export` remains deferred, and
+versioned reports in JSON/Markdown/HTML/CSV, deterministic scan comparison,
+confirmed workspace retention cleanup, optional external-tool detection and
+adapters (Subfinder, Amass, HTTPX, Nmap, Naabu, FFUF, Nuclei) with a
+`doctor --tools` capability matrix, and opt-in digest-allowlisted plugins.
+`workspace export` remains deferred, and
 there are no standalone `passive`, `active`, `subdomains`, `osint`, or `fuzz`
 subcommand groups yet. See [docs/PASSIVE.md](docs/PASSIVE.md) for the passive modules,
 [docs/OSINT.md](docs/OSINT.md) for GitHub intelligence,
@@ -137,8 +148,11 @@ subcommand groups yet. See [docs/PASSIVE.md](docs/PASSIVE.md) for the passive mo
 filtering, permutations, recursion, merge, and alive checks,
 [docs/ACTIVE.md](docs/ACTIVE.md) for active reconnaissance, port scanning,
 service identification, HTTP probing, TLS analysis, header analysis, technology
-fingerprinting, method checks, and crawling, and [docs/FUZZ.md](docs/FUZZ.md)
-for content discovery, wordlists, and soft-404 handling.
+fingerprinting, method checks, and crawling, [docs/FUZZ.md](docs/FUZZ.md)
+for content discovery, wordlists, and soft-404 handling,
+[docs/PLUGINS.md](docs/PLUGINS.md) for plugin trust and manifests, and
+[docs/PACKAGING.md](docs/PACKAGING.md) for man page, completions, and distro
+installation notes.
 
 ---
 
@@ -196,12 +210,14 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the full security model.
 | Vulnerability intel, future | broader cross-source exposure correlation | Backlog |
 | Reporting | versioned JSON, Markdown, self-contained HTML, and formula-guarded CSV reports; redaction; deterministic scan comparison; confirmed retention cleanup with optional `VACUUM` | Phase 8 complete |
 | Reporting, future | PDF reporting and `workspace export` | Backlog |
-| Integrations | Subfinder, Amass, HTTPX, Nmap, Naabu, FFUF, Nuclei | Planned (Phase 9) |
-| Plugins | versioned module manifest, entry-point discovery, explicit trust | Planned (Phase 9) |
+| Integrations | shared bounded runner, adapters for Subfinder, Amass, HTTPX, Nmap, Naabu, FFUF, Nuclei, and `doctor --tools` capability matrix | Phase 9 complete |
+| Plugins | disabled-by-default entry-point discovery, manifest and API checks, distribution digest allowlisting, one-run `--allow-plugin`, audit events | Phase 9 complete |
+| Packaging | man page, Bash/Zsh/Fish completions, distro install notes, sdist manifest | Phase 9 complete |
 
 The foundation, storage, passive-recon, subdomain, active-recon,
-TCP port-scanning, `fuzz`, OSINT, vulnerability-intelligence, and reporting
-rows are implemented. Backlog and planned rows above are not feature claims.
+TCP port-scanning, `fuzz`, OSINT, vulnerability-intelligence, reporting,
+integration, plugin, and packaging rows are implemented. Backlog and planned
+rows above are not feature claims.
 
 ---
 

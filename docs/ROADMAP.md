@@ -399,18 +399,23 @@ exposure correlation.
 
 Deliverables:
 
-- `integrations.tools` runner: detection, version probes, timeouts, process
+- [x] `integrations.tools` runner: detection, version probes, timeouts, process
   groups, bounded output, structured parsers.
-- Adapters for Subfinder, Amass, HTTPX, Nmap, Naabu, FFUF, Nuclei.
-- `reconforge doctor --tools` capability matrix.
-- Plugin manifest, entry-point discovery, digest allowlisting, API-version
+- [x] Adapters for Subfinder, Amass, HTTPX, Nmap, Naabu, FFUF, Nuclei.
+- [x] `reconforge doctor --tools` capability matrix.
+- [x] Plugin manifest, entry-point discovery, digest allowlisting, API-version
   checks, clear refusal messages.
-- Contract tests for every module and plugin.
-- Fuzz/robustness tests for parsers and scope matching.
-- Packaging polish: man page, shell completions, distro install notes.
+- [x] Contract tests for every module and plugin.
+- [x] Fuzz/robustness tests for parsers and scope matching.
+- [x] Packaging polish: man page, shell completions, distro install notes.
 
 **Exit criteria:** missing tools degrade gracefully; fake-binary tests prove
 timeouts and cancellation; untrusted plugins do not load without explicit trust.
+
+**Status:** complete. Verified on WSL Ubuntu with Python 3.12.16. External tools
+remain optional accelerators; plugins are disabled by default and require a
+digest allowlist or one-run `--allow-plugin`. Deferred: plugin process
+isolation/sandboxing and plugin auto-install/update.
 
 ---
 

@@ -662,7 +662,10 @@ class ToolSpec:
 Rules:
 
 1. Detection at scan start via `shutil.which` plus a bounded version probe;
-   results cached for the process and shown by `reconforge doctor`.
+   results cached for the process and shown by `reconforge doctor --tools`.
+   `integrations.tools` is the shared runner; `integrations.adapters` registers
+   the seven specs and parsers, and `ExecutionContext.tools` exposes the runner
+   to modules.
 2. Missing tool = capability skipped with a clear note, never an error, unless
    the operator explicitly requested `--require-tool`.
 3. Execution uses `asyncio.create_subprocess_exec(*argv)` with `shell=False`,
@@ -696,6 +699,11 @@ my_module = "my_package.module:MyModule"
   for the current run. The digest and decision are audit-logged.
 - Loading validates the API version and `BaseModule` contract before execution.
   Missing metadata, duplicate slugs, or unknown permissions cause refusal.
+  `plugins.manifest` parses manifests and compatibility; `plugins.loader`
+  inspects entry-point metadata, computes the distribution digest before import,
+  enforces trust, and returns loaded plugins plus typed refusals. `scan` records
+  `plugin.loaded`/`plugin.refused` audit events and registers trusted modules
+  through `default_registry(extra_modules=...)`. See `docs/PLUGINS.md`.
 - In-process execution is documented as fully trusted code. Process isolation
   and resource limits are future work, not implied guarantees.
 - ReconForge never downloads, installs, or auto-updates plugins.

@@ -356,12 +356,33 @@ A change is done only when all of the following are true:
   (`RECONFORGE_STORAGE_RETENTION_DAYS`, 1–3650, default unset) supplies the cleanup
   default. Golden fixtures live in `tests/fixtures/reporting/`. Verified on WSL
   Ubuntu with Python 3.12.16.
+- **Phase 9 (complete):** `integrations.tools` provides the shared external-tool
+  runner (detection cache with bounded version probes, argument-array execution
+  with no shell, minimal environment, temporary cwd, timeout and cancellation
+  process-group kill, bounded stdout/stderr, JSONL/version parsers) and
+  `integrations.adapters` provides Subfinder, Amass, HTTPX, Nmap, Naabu, FFUF,
+  and Nuclei adapters that skip missing or unsupported binaries, parse
+  untrusted structured output, discard malformed records, and re-check scope
+  through a fail-closed callback. `ExecutionContext.tools` exposes the
+  configured runner. `reconforge doctor --tools` reports a structured
+  capability matrix in text and JSON while preserving the summary check.
+  `plugins.manifest` and `plugins.loader` implement disabled-by-default
+  `reconforge.modules` entry-point discovery, manifest validation (API version
+  1, permissions, `min_reconforge`, module class), distribution digest
+  allowlisting, one-run `--allow-plugin`, contract checks, duplicate-slug
+  refusal, and `plugin.loaded`/`plugin.refused` audit events recorded by `scan`.
+  Contract, parser/scope robustness, CLI plugin, fake-subprocess timeout and
+  cancellation, and packaging tests cover the phase. Packaging adds
+  `packaging/man/reconforge.1`, Bash/Zsh/Fish completions, `MANIFEST.in`, and
+  `docs/PACKAGING.md`. New docs include `docs/PLUGINS.md`. Verified on WSL
+  Ubuntu with Python 3.12.16.
 - Deferred and not implemented: `workspace export`, POSIX signal wiring,
   standalone subcommand groups (`passive`, `active`, `subdomains`, `osint`,
   `fuzz`), standalone subdomain permutation/validation modules and shard-level
   resumption, well-known-path technology probes, authenticated sessions,
-  full-page/video capture, PDF reporting, and broader cross-source exposure
-  correlation. Do not claim otherwise.
+  full-page/video capture, PDF reporting, broader cross-source exposure
+  correlation, plugin process isolation/sandboxing, and plugin auto-install or
+  update. Do not claim otherwise.
 
 See `docs/ROADMAP.md` for the full sequence and `docs/ARCHITECTURE.md` for the
 design the implementation must follow.

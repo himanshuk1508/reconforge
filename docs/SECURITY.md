@@ -257,6 +257,15 @@ defined in code. The `deep` profile still bounds rates and concurrency.
 - Licences of optional tools differ; invoking a separate process does not make
   ReconForge a derivative work, but operators are responsible for complying with
   each tool's licence.
+- Implementation details: `integrations.tools.ToolRunner` spawns binaries with
+  `asyncio.create_subprocess_exec`, starts a new POSIX session, kills the
+  process group on timeout or cancellation, uses a temporary working directory
+  with a minimal environment, and caps each stream (4 MiB default, 64 KiB for
+  version probes). Adapters in `integrations.adapters` validate targets and
+  options, reject XML DTD/entity declarations, cap parsed records, skip
+  malformed records, and re-check parsed hosts with a fail-closed scope callback.
+  Missing or unsupported tools skip cleanly unless a caller explicitly requires
+  them.
 
 ---
 
@@ -267,10 +276,19 @@ defined in code. The `deep` profile still bounds rates and concurrency.
   installed package distribution, or a one-run `--allow-plugin` flag.
 - The plugin must declare an API version compatible with the running core, a
   module class, and requested permissions.
-- Trust decisions and digests are audit-logged.
+- Trust decisions and digests are audit-logged as `plugin.loaded` and
+  `plugin.refused` events written to the workspace audit trail by `scan`.
 - In-process plugins run with full process privileges. This is documented as a
   trust boundary, not a sandbox. Do not enable plugins you did not review.
+  Process isolation and resource limits are deferred and not claimed.
 - ReconForge never auto-installs or auto-updates plugins.
+- Implementation details: the digest is SHA-256 over sorted POSIX-style relative
+  paths, a NUL separator, file bytes, and a trailing NUL, excluding `.pyc` files
+  and `__pycache__`. Entry-point metadata is inspected and the digest computed
+  before the entry point is imported. Manifest validation enforces API version
+  1, `min_reconforge`, known permissions, `network` permission when
+  `requires_network` is true, and the `BaseModule` contract. See
+  [PLUGINS.md](PLUGINS.md).
 
 ---
 

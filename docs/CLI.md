@@ -102,10 +102,35 @@ JSON output:
 {
   "ok": true,
   "checks": [
-    {"name": "python", "status": "ok", "detail": "3.12.x (requires 3.12+)"}
+    {"name": "python", "status": "ok", "detail": "3.12.x (requires 3.12+)"},
+    {
+      "name": "external tools",
+      "status": "info",
+      "detail": "0/7 optional tools found; missing: subfinder, ...",
+      "tools": [
+        {
+          "name": "nmap",
+          "title": "Nmap",
+          "binary": "nmap",
+          "status": "missing",
+          "path": null,
+          "version": null,
+          "min_version": "7.90",
+          "capabilities": ["ports", "service", "tcp"],
+          "detail": "nmap was not found on PATH"
+        }
+      ]
+    }
   ]
 }
 ```
+
+The `external tools` check includes one structured row per adapter
+(Subfinder, Amass, HTTPX, Nmap, Naabu, FFUF, Nuclei). Tool statuses are
+`available`, `missing`, `unsupported`, or `error`. Text output renders a
+separate capability table with tool, status, version, required minimum, path,
+and capabilities. When `--no-tools` is used, neither the summary check nor the
+table is present.
 
 Statuses are `ok`, `info`, `warn`, and `fail`.
 
@@ -222,7 +247,8 @@ in [OSINT.md](OSINT.md); subdomain modules are described in
 
 ```text
 reconforge scan TARGET [--profile NAME|PATH] [--module SLUG]... [--authorized]
-reconforge scan --resume SCAN_ID [--authorized]
+reconforge scan TARGET [--allow-plugin NAME]...
+reconforge scan --resume SCAN_ID [--authorized] [--allow-plugin NAME]...
 ```
 
 | Option | Meaning |
@@ -232,6 +258,14 @@ reconforge scan --resume SCAN_ID [--authorized]
 | `--module`, `-m` | Run only this module slug. Repeat for several modules. |
 | `--authorized` | Confirm written authorization for modules that require it. |
 | `--resume` | Resume an interrupted scan by id instead of starting a new one. |
+| `--allow-plugin` | Trust an installed `reconforge.modules` entry point or package for this run. Repeat for several plugins. |
+
+Plugins are disabled unless `plugins.enabled` is true with a matching digest
+allowlist entry or `--allow-plugin` names them for this run. Trust decisions are
+recorded as `plugin.loaded` and `plugin.refused` workspace audit events. A
+requested plugin that cannot be found or validated fails with `plugin.error`
+after the audit event is written; an unrequested refused plugin leaves native
+modules running. See [PLUGINS.md](PLUGINS.md).
 
 `--module` narrows the profile to the named modules and recomputes
 `requires_authorization` from them. The target is still checked against the
@@ -294,6 +328,7 @@ reconforge scan example.com -m fuzz.graphql --authorized
 reconforge scan example.com -m fuzz.js --authorized
 reconforge scan example.com -m fuzz.recursive --authorized
 reconforge scan example.com --profile standard --authorized
+reconforge scan example.com --module example.my_module --allow-plugin my-package
 reconforge scan --resume scan_abc123
 ```
 

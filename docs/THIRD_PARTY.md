@@ -92,7 +92,12 @@ Important notes:
   template collections. Operators must review templates before use and must not
   use templates that perform exploitation or destructive actions.
 - Tool versions and output formats change. ReconForge probes versions and treats
-  tool output as untrusted input.
+  tool output as untrusted input. The shared runner and adapters are documented
+  in `docs/ARCHITECTURE.md`; `reconforge doctor --tools` reports installed
+  versions, required minimums, paths, and capabilities. Missing tools remain
+  informational and never fail native functionality.
+- Packaging assets (man page and shell completions under `packaging/`) are
+  original ReconForge files and add no third-party dependency or licence.
 
 ---
 

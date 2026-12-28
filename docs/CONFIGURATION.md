@@ -127,7 +127,15 @@ limit without changing the global tool policy. The module still skips when
 | Key | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `enabled` | boolean | `false` | Plugins are opt-in and disabled by default. |
-| `allowlist` | list of strings | `[]` | Reserved for digest allowlisting in a later phase. |
+| `allowlist` | list of strings | `[]` | Distribution digest allowlist used only when `enabled` is true. Entries use `<package>@sha256:<64 hex characters>` (also `<package>=sha256:<digest>` or `<package>:sha256:<digest>`). |
+
+When plugins are enabled, each installed `reconforge.modules` entry point is
+checked against the allowlist before import. A missing, malformed, or
+mismatched digest is refused with an audit event; the current digest is included
+in the refusal message so it can be reviewed and pinned deliberately. Passing
+`scan --allow-plugin <name>` trusts that plugin for one run even when
+`plugins.enabled` is false. Plugins are never installed or updated by
+ReconForge. See [PLUGINS.md](PLUGINS.md).
 
 ### `providers`
 

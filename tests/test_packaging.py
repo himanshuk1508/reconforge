@@ -54,3 +54,30 @@ def test_bash_completion_has_valid_syntax() -> None:
         timeout=10,
     )
     assert completed.returncode == 0, completed.stderr
+
+
+def test_install_verification_script_and_docs_are_consistent() -> None:
+    script = ROOT / "scripts" / "verify_install.sh"
+    assert script.is_file()
+    text = script.read_text(encoding="utf-8")
+    assert "PACKAGE_SPEC" in text
+    assert "installation verification passed" in text
+    bash = shutil.which("bash")
+    if bash is not None:
+        completed = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            [bash, "-n", str(script)],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=10,
+        )
+        assert completed.returncode == 0, completed.stderr
+
+    packaging_doc = (ROOT / "docs" / "PACKAGING.md").read_text(encoding="utf-8")
+    assert "scripts/verify_install.sh" in packaging_doc
+    assert "INSTALL_VERIFICATION.md" in packaging_doc
+    verification_doc = (ROOT / "docs" / "INSTALL_VERIFICATION.md").read_text(encoding="utf-8")
+    for distro in ("Ubuntu", "Kali", "Debian", "Parrot"):
+        assert distro in verification_doc
+    assert "Pending" in verification_doc
+    assert "Verified 2026-12-28" in verification_doc

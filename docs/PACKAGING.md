@@ -43,13 +43,34 @@ The optional browser extra is only needed for `active.screenshots`:
 .venv/bin/playwright install chromium
 ```
 
+## Verify an installation
+
+[`scripts/verify_install.sh`](../scripts/verify_install.sh) installs the package
+into a fresh virtual environment and into an isolated `pipx` home, then runs
+offline smoke checks (`version`, `doctor --no-tools`, bundled package data,
+workspace creation, and HTML/JSON report generation):
+
+```bash
+scripts/verify_install.sh both
+```
+
+Set `PYTHON=/path/to/python3.12` if `python3` is older than 3.12, and set
+`PACKAGE_SPEC=dist/reconforge-1.0.0-py3-none-any.whl` to verify built artifacts.
+The script needs network access to download runtime dependencies. Recorded
+distribution results and pending per-distro checks are tracked in
+[INSTALL_VERIFICATION.md](INSTALL_VERIFICATION.md).
+
 ## Build a wheel and source distribution
 
 ```bash
 python3 -m pip install build
 python3 -m build
 python3 -m pip install dist/reconforge-*.whl
+PACKAGE_SPEC=dist/reconforge-1.0.0-py3-none-any.whl scripts/verify_install.sh both
 ```
+
+SBOM generation and checksum manifests for release artifacts are described in
+[RELEASE.md](RELEASE.md).
 
 The source distribution includes documentation and the files under
 `packaging/` (man page and shell completions). The wheel contains the Python
@@ -74,6 +95,12 @@ sudo apt-get install -y build-essential python3-dev
 Debian and Ubuntu packages for optional tools are often older than the minimum
 versions ReconForge accepts. Prefer upstream release binaries when
 `reconforge doctor --tools` reports `unsupported`.
+
+Kali Linux and Parrot OS are Debian-derived and use the same `apt-get` package
+names for Python, venv, pip, and pipx. Confirm that the distribution provides
+Python 3.12 or newer before installing; see
+[INSTALL_VERIFICATION.md](INSTALL_VERIFICATION.md) for the verification matrix
+and current pending status on those distributions.
 
 ### Fedora / RHEL-family
 

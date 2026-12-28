@@ -339,6 +339,110 @@ async def test_status_codes_are_preserved(
     assert result.status_code == expected
 
 
+async def test_hostname_requests_are_pinned_to_a_validated_address() -> None:
+    seen: list[tuple[str, str | None, str | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(
+            (
+                request.url.host,
+                request.headers.get("host"),
+                request.extensions.get("sni_hostname"),
+            )
+        )
+        return httpx.Response(200, content=b"ok")
+
+    from reconforge.net.client import ScopedHttpClient
+    from reconforge.scope.guard import ScopeGuard
+    from tests.support import FakeResolver
+
+    resolver = FakeResolver({"example.com": ["93.184.216.34"]})
+    guard = ScopeGuard(make_scope(domains=("example.com",), ports=(443,)), resolver)
+    client = ScopedHttpClient(
+        httpx.AsyncClient(transport=httpx.MockTransport(handler), follow_redirects=False),
+        guard,
+        make_http_config(),
+    )
+    async with client:
+        result = await client.get("https://example.com/path")
+
+    assert result.url == "https://example.com/path"
+    assert seen == [("93.184.216.34", "example.com", "example.com")]
+    assert resolver.calls == ["example.com"]
+
+
+async def test_redirects_are_pinned_and_revalidated_per_hop() -> None:
+    seen: list[tuple[str, str | None, str | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(
+            (
+                request.url.host,
+                request.headers.get("host"),
+                request.extensions.get("sni_hostname"),
+            )
+        )
+        if request.url.path == "/start":
+            return httpx.Response(302, headers={"Location": "https://other.example.com/next"})
+        return httpx.Response(200, content=b"done")
+
+    client = make_client(
+        handler,
+        spec=make_scope(domains=("example.com",), ports=(443,)),
+        records={"example.com": ["93.184.216.34"], "other.example.com": ["93.184.216.35"]},
+    )
+    async with client:
+        result = await client.get("https://example.com/start")
+
+    assert result.url == "https://other.example.com/next"
+    assert result.redirects == ("https://other.example.com/next",)
+    assert seen == [
+        ("93.184.216.34", "example.com", "example.com"),
+        ("93.184.216.35", "other.example.com", "other.example.com"),
+    ]
+
+
+async def test_pinned_hostname_preserves_non_default_port_in_host_header() -> None:
+    seen: list[tuple[str, str | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((str(request.url), request.headers.get("host")))
+        return httpx.Response(200)
+
+    client = make_client(
+        handler,
+        spec=make_scope(domains=("example.com",), ports=(8443,)),
+        records={"example.com": ["93.184.216.34"]},
+    )
+    async with client:
+        await client.get("https://example.com:8443/")
+
+    assert seen == [("https://93.184.216.34:8443/", "example.com:8443")]
+
+
+async def test_cross_origin_redirect_recomputes_host_header() -> None:
+    seen: list[tuple[str, str | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.url.host, request.headers.get("host")))
+        if request.url.path == "/start":
+            return httpx.Response(302, headers={"Location": "https://other.example.com/next"})
+        return httpx.Response(200)
+
+    client = make_client(
+        handler,
+        spec=make_scope(domains=("example.com",), ports=(443,)),
+        records={"example.com": ["93.184.216.34"], "other.example.com": ["93.184.216.35"]},
+    )
+    async with client:
+        await client.get("https://example.com/start", headers={"Host": "custom.example"})
+
+    assert seen == [
+        ("93.184.216.34", "custom.example"),
+        ("93.184.216.35", "other.example.com"),
+    ]
+
+
 async def test_pinned_request_connects_to_address_with_logical_host() -> None:
     seen: list[tuple[str, str]] = []
 

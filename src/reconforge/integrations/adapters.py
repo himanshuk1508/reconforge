@@ -392,7 +392,7 @@ def _parse_nmap_xml(text: str, *, max_records: int = 1000) -> ParsedOutput:
     try:
         # Entity declarations were rejected above and the input is size-capped.
         root = ET.fromstring(text)  # noqa: S314
-    except ET.ParseError:
+    except (ET.ParseError, ValueError):
         return ParsedOutput(malformed=1)
     records: list[dict[str, object]] = []
     malformed = 0
@@ -415,12 +415,11 @@ def _parse_nmap_xml(text: str, *, max_records: int = 1000) -> ParsedOutput:
         if ports_element is None:
             continue
         for port_element in ports_element.findall("port"):
-            port = _as_int(
-                int(port_element.get("portid", ""))
-                if port_element.get("portid", "").isdigit()
-                else None,
-                minimum=1,
-                maximum=65535,
+            raw_port = port_element.get("portid", "")
+            port = (
+                _as_int(int(raw_port), minimum=1, maximum=65535)
+                if raw_port.isdigit() and len(raw_port) <= 5 and raw_port.isascii()
+                else None
             )
             if port is None:
                 malformed += 1

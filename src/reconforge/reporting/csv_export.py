@@ -38,7 +38,7 @@ def guard_formula(value: str) -> str:
     documented ``=``, ``+``, ``-``, and ``@`` prefixes.
     """
 
-    stripped = value.lstrip(" \t\r\n")
+    stripped = value.lstrip()
     if value[:1] in _FORMULA_PREFIXES or (stripped and stripped[0] in _FORMULA_PREFIXES):
         return "'" + value
     return value

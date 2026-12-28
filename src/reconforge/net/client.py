@@ -25,15 +25,19 @@ from reconforge.core.errors import (
     ResponseTooLarge,
     ScopeViolation,
 )
+from reconforge.models.assets import normalize_url
 from reconforge.models.enums import DenialReason
 from reconforge.net.ratelimit import HostRateLimiter
 from reconforge.net.useragent import build_user_agent
 from reconforge.scope.guard import ScopeGuard
+from reconforge.scope.models import ip_literal
 
 _REDIRECT_CODES = frozenset({301, 302, 303, 307, 308})
 _RETRY_CODES = frozenset({429, 500, 502, 503, 504})
 _IDEMPOTENT_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
-_SENSITIVE_HEADERS = frozenset({"authorization", "cookie", "proxy-authorization", "x-api-key"})
+_CROSS_ORIGIN_DROP = frozenset(
+    {"authorization", "cookie", "proxy-authorization", "x-api-key", "host"}
+)
 _CHARSET_RE = re.compile(r"charset=([A-Za-z0-9._-]+)", re.IGNORECASE)
 
 
@@ -135,14 +139,28 @@ class ScopedHttpClient:
         current_url = url
         current_method = method.strip().upper()
         current_headers = dict(headers or {})
+        caller_set_host = any(key.casefold() == "host" for key in current_headers)
         current_content = content
         redirects: list[str] = []
 
         for _ in range(limit + 1):
+            hop_headers = current_headers
             if address is None:
-                await self._guard.require_url(current_url, current_method)
+                # Every hop is resolved and validated, then the TCP connection is
+                # pinned to one of the validated address literals while the
+                # logical URL stays authoritative for Host and TLS SNI. This
+                # prevents a second DNS answer from redirecting the connection
+                # (DNS rebinding) after validation succeeded.
+                addresses = await self._guard.require_url(current_url, current_method)
                 transport_url = current_url
                 sni_hostname = None
+                logical_host = urlsplit(current_url).hostname
+                if addresses and logical_host and ip_literal(logical_host) is None:
+                    transport_url = _pinned_url(current_url, str(addresses[0]))
+                    sni_hostname = logical_host
+                    if not caller_set_host:
+                        hop_headers = dict(current_headers)
+                        hop_headers["Host"] = _logical_authority(current_url)
             else:
                 pinned = await self._guard.require_pinned(current_url, address, current_method)
                 transport_url = _pinned_url(current_url, str(pinned))
@@ -154,7 +172,7 @@ class ScopedHttpClient:
             response = await self._send_with_retries(
                 current_method,
                 current_url,
-                current_headers,
+                hop_headers,
                 current_content,
                 transport_url=transport_url,
                 sni_hostname=sni_hostname,
@@ -207,8 +225,9 @@ class ScopedHttpClient:
                 current_headers = {
                     key: value
                     for key, value in current_headers.items()
-                    if key.casefold() not in _SENSITIVE_HEADERS
+                    if key.casefold() not in _CROSS_ORIGIN_DROP
                 }
+                caller_set_host = any(key.casefold() == "host" for key in current_headers)
 
             if response.status_code in {301, 302, 303} and current_method not in {
                 "GET",
@@ -337,6 +356,12 @@ def _origin(url: str) -> tuple[str, str, int]:
     scheme = parsed.scheme.casefold()
     default_port = 443 if scheme == "https" else 80
     return scheme, (parsed.hostname or "").casefold(), parsed.port or default_port
+
+
+def _logical_authority(url: str) -> str:
+    """Return the Host header value for a validated logical URL."""
+
+    return urlsplit(normalize_url(url)).netloc
 
 
 def _pinned_url(url: str, address: str) -> str:

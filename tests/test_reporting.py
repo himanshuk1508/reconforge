@@ -659,6 +659,7 @@ def test_csv_formula_guard_and_export_neutralization(tmp_path: Path) -> None:
     assert guard_formula("@cmd") == "'@cmd"
     assert guard_formula("\t=1") == "'\t=1"
     assert guard_formula(" =1") == "' =1"
+    assert guard_formula("\u00a0=1") == "'\u00a0=1"
     assert guard_formula("plain") == "plain"
 
     document = ReportDocument(

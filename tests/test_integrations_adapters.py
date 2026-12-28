@@ -491,3 +491,15 @@ def test_nmap_parser_extracts_open_ports_and_rejects_dtd() -> None:
     assert NmapAdapter().parse_output(dtd).records == ()
     assert NmapAdapter().parse_output(dtd).malformed == 1
     assert NmapAdapter().parse_output("<nmaprun>").malformed == 1
+
+
+def test_nmap_parser_handles_oversized_numeric_and_unicode_port_ids() -> None:
+    oversized = (
+        '<nmaprun><host><address addr="93.184.216.34"/><ports>'
+        f'<port protocol="tcp" portid="{"9" * 5000}"><state state="open"/></port>'
+        '<port protocol="tcp" portid="²"><state state="open"/></port>'
+        "</ports></host></nmaprun>"
+    )
+    parsed = NmapAdapter().parse_output(oversized)
+    assert parsed.records == ()
+    assert parsed.malformed == 2

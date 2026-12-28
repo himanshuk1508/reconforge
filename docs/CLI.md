@@ -188,7 +188,7 @@ on-disk layout.
 
 ```text
 reconforge workspace create NAME --scope FILE [--slug SLUG]
-                                 [--authorization-ref REF] [--no-use]
+                                 [--authorization-ref REF] [--use/--no-use]
 reconforge workspace list
 reconforge workspace show [SLUG]
 reconforge workspace current

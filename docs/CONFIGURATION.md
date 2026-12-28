@@ -57,6 +57,7 @@ Top-level keys:
 | `logging` | mapping | see below | Log level and format. |
 | `tools` | mapping | see below | Optional external-tool policy. |
 | `plugins` | mapping | see below | Plugin loading policy. |
+| `browser` | mapping | see below | Optional headless browser screenshots. |
 | `providers` | mapping | `{}` | Optional data-provider credentials. |
 
 Booleans accept YAML booleans or the strings `true/false`, `1/0`, `yes/no`, and
@@ -137,6 +138,20 @@ in the refusal message so it can be reviewed and pinned deliberately. Passing
 `plugins.enabled` is false. Plugins are never installed or updated by
 ReconForge. See [PLUGINS.md](PLUGINS.md).
 
+### `browser`
+
+Optional headless browser settings used only by `active.screenshots`. The
+browser is disabled by default and requires the `browser` extra and a Chromium
+binary (`pip install ".[browser]"` then `playwright install chromium`).
+Configuration enables the feature; it does not install the browser.
+
+| Key | Type | Default | Range |
+| --- | --- | --- | --- |
+| `enabled` | boolean | `false` | — |
+| `timeout_s` | number | `8.0` | `0.1`–`120` |
+| `width` | integer | `1280` | `1`–`4096` |
+| `height` | integer | `720` | `1`–`4096` |
+
 ### `providers`
 
 Optional third-party integrations. A provider entry never stores a credential;
@@ -148,11 +163,12 @@ providers:
     enabled: true
   github:
     token_env: GITHUB_TOKEN
+  cloud:
+    token_env: GITHUB_TOKEN
   nvd:
     token_env: NVD_API_KEY
-  shodan:
+  wikipedia:
     enabled: true
-    token_env: SHODAN_TOKEN
     timeout_s: 10
 ```
 
@@ -163,12 +179,16 @@ providers:
 | `timeout_s` | number | `10.0` | `0.1`–`300` |
 
 Providers used by the current passive, subdomain, OSINT, and vulnerability
-modules are `crtsh`, `wayback`, `rdap`, `ipwhois`, `github`, and `nvd`. Only
-`github` and `nvd` accept an optional token; none requires a key. Disabling a
-provider makes its module return `skipped` instead of attempting a request; both
-`passive.ct` and `subdomain.passive` use `crtsh`, both `passive.wayback` and
-`subdomain.passive` use `wayback`, `osint.github` uses `github`, and `vuln.cve`
-uses `nvd`. Team Cymru ASN data is read over DNS, so it has no provider entry.
+modules are `crtsh`, `wayback`, `rdap`, `ipwhois`, `github`, `cloud`,
+`wikipedia`, and `nvd`. Only `github`, `cloud`, and `nvd` accept an optional
+token; none requires a key. Disabling a provider makes its module return
+`skipped` instead of attempting a request; both `passive.ct` and
+`subdomain.passive` use `crtsh`, both `passive.wayback` and `subdomain.passive`
+use `wayback`, `passive.rdap` uses `rdap`, `passive.ipintel` uses `ipwhois`,
+`osint.github` uses `github`, `osint.cloud` uses `cloud`, `osint.company` uses
+`wikipedia`, and `vuln.cve` uses `nvd`. Team Cymru ASN data is read over DNS, so
+it has no provider entry. `osint.buckets` uses the allowlisted provider
+transport directly when `verify_public` is enabled.
 
 The `nvd` provider caches responses for 24 hours and paces real requests at
 roughly one every six seconds anonymously, or one every 0.6 seconds when
@@ -201,6 +221,10 @@ Configuration overrides:
 | `RECONFORGE_JSON_LOGS` | `logging.json_logs` | boolean |
 | `RECONFORGE_TOOLS_ENABLED` | `tools.enabled` | boolean |
 | `RECONFORGE_PLUGINS_ENABLED` | `plugins.enabled` | boolean |
+| `RECONFORGE_BROWSER_ENABLED` | `browser.enabled` | boolean |
+| `RECONFORGE_BROWSER_TIMEOUT_S` | `browser.timeout_s` | number |
+| `RECONFORGE_BROWSER_WIDTH` | `browser.width` | integer |
+| `RECONFORGE_BROWSER_HEIGHT` | `browser.height` | integer |
 
 Location variables:
 
@@ -255,6 +279,12 @@ tools:
 plugins:
   enabled: false
   allowlist: []
+
+browser:
+  enabled: false
+  timeout_s: 8.0
+  width: 1280
+  height: 720
 
 providers: {}
 ```

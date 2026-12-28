@@ -1,0 +1,6 @@
+record_type,kind,value,severity,confidence,module,in_scope,title,description,first_seen,last_seen,tags,references,evidence,attributes
+asset,domain,example.com,,,,true,,,2026-01-15T10:00:30.000000Z,2026-01-15T10:00:30.000000Z,,,,"{""source"":""passive""}"
+asset,subdomain,api.example.com,,,,true,,,2026-01-15T10:00:30.000000Z,2026-01-15T10:00:30.000000Z,,,,{}
+asset,url,https://api.example.com/v1?view=1,,,,true,,,2026-01-15T10:00:30.000000Z,2026-01-15T10:00:30.000000Z,,,,{}
+finding,tls.weak_protocol,api.example.com,critical,medium,active.tls,,Weak TLS protocol,The endpoint negotiated TLSv1.0.,2026-01-15T10:00:30.000000Z,2026-01-15T10:00:30.000000Z,tls,,"{""protocol"":""TLSv1.0""}",
+finding,headers.missing,example.com,high,high,active.headers,,Missing security header,The response omits Content-Security-Policy.,2026-01-15T10:00:30.000000Z,2026-01-15T10:00:30.000000Z,headers,https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP,"{""header"":""content-security-policy""}",

@@ -30,6 +30,7 @@ from reconforge.core.ids import new_id
 from reconforge.core.time import to_iso, utc_now
 from reconforge.scope.models import ScopeSpec, load_scope_file
 from reconforge.storage.records import WorkspaceRecord
+from reconforge.storage.retention import CleanupPlan
 from reconforge.storage.storage import Storage
 
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
@@ -63,6 +64,23 @@ class Workspace:
         payload["path"] = str(self.path)
         if include_scope:
             payload["scope"] = self.scope.to_dict()
+        return payload
+
+
+@dataclass(frozen=True, slots=True)
+class CleanupOutcome:
+    """Database cleanup plan plus report-file and vacuum results."""
+
+    plan: CleanupPlan
+    removed_files: tuple[str, ...] = ()
+    skipped_files: tuple[str, ...] = ()
+    vacuumed: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        payload = self.plan.to_dict()
+        payload["removed_files"] = list(self.removed_files)
+        payload["skipped_files"] = list(self.skipped_files)
+        payload["vacuumed"] = self.vacuumed
         return payload
 
 
@@ -280,6 +298,74 @@ class WorkspaceService:
             detail={"purged": purge},
         )
 
+    async def cleanup(
+        self,
+        slug: str,
+        *,
+        older_than_days: int,
+        confirm: bool = False,
+        vacuum: bool = False,
+    ) -> CleanupOutcome:
+        """Preview or apply retention cleanup for one workspace.
+
+        Without ``confirm=True`` this only reports what would be removed. When
+        confirmed, stale database rows are deleted, report files are removed
+        only when they resolve inside ``<workspace>/reports``, and ``VACUUM``
+        runs only when requested. Audit records are never removed.
+        """
+
+        if (
+            isinstance(older_than_days, bool)
+            or not isinstance(older_than_days, int)
+            or not 1 <= older_than_days <= 3650
+        ):
+            raise ValidationError("older_than_days must be an integer between 1 and 3650")
+        record = await self._storage.require_workspace(validate_slug(slug))
+        workspace_dir = self.workspace_path(record.slug)
+        dry_run = not confirm
+        plan = await self._storage.cleanup_workspace(
+            record.id,
+            older_than_days=older_than_days,
+            dry_run=dry_run,
+        )
+        removed: tuple[str, ...] = ()
+        skipped: tuple[str, ...] = ()
+        vacuumed = False
+        if confirm:
+            reports_dir = workspace_dir / "reports"
+            removed, skipped = await asyncio.to_thread(
+                _remove_report_files,
+                plan.report_paths,
+                reports_dir,
+                workspace_dir,
+            )
+            if vacuum:
+                await self._storage.vacuum()
+                vacuumed = True
+        await self._storage.record_audit(
+            "workspace.cleanup",
+            workspace_id=record.id,
+            target=str(workspace_dir),
+            detail={
+                "dry_run": dry_run,
+                "older_than_days": older_than_days,
+                "scans": plan.scans,
+                "assets": plan.assets,
+                "findings": plan.findings,
+                "reports": plan.reports,
+                "removed_files": len(removed),
+                "skipped_files": len(skipped),
+                "cache_entries": plan.cache_entries,
+                "vacuumed": vacuumed,
+            },
+        )
+        return CleanupOutcome(
+            plan=plan,
+            removed_files=removed,
+            skipped_files=skipped,
+            vacuumed=vacuumed,
+        )
+
     # -- file helpers -------------------------------------------------------
 
     def _write_workspace(self, path: Path, record: WorkspaceRecord, scope: ScopeSpec) -> None:
@@ -348,3 +434,34 @@ def _unlink_if_exists(path: Path) -> None:
         path.unlink(missing_ok=True)
     except OSError as exc:
         raise WorkspaceError(f"cannot remove file: {path}", detail=str(exc)) from exc
+
+
+def _remove_report_files(
+    paths: tuple[str, ...],
+    reports_dir: Path,
+    workspace_dir: Path,
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Remove report files that resolve inside the workspace reports directory."""
+
+    removed: list[str] = []
+    skipped: list[str] = []
+    root = reports_dir.resolve()
+    for raw in paths:
+        candidate = Path(raw)
+        if not candidate.is_absolute():
+            candidate = workspace_dir / candidate
+        display = str(candidate)
+        try:
+            resolved = candidate.resolve()
+            if resolved == root or not resolved.is_relative_to(root):
+                skipped.append(display)
+                continue
+            if not resolved.exists() or not resolved.is_file():
+                skipped.append(display)
+                continue
+            resolved.unlink()
+        except OSError:
+            skipped.append(display)
+            continue
+        removed.append(display)
+    return tuple(removed), tuple(skipped)

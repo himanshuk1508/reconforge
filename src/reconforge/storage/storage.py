@@ -32,11 +32,13 @@ from reconforge.storage.records import (
     FindingRecord,
     ModuleRunRecord,
     PersistedCounts,
+    ReportRecord,
     ScanCheckpoint,
     ScanRecord,
     WorkspaceRecord,
     encode_json,
 )
+from reconforge.storage.retention import CleanupPlan, cleanup_workspace_database
 
 _logger = logging.getLogger("reconforge.storage")
 
@@ -161,10 +163,19 @@ class Storage:
             raise ScanNotFound(f"scan not found: {scan_id}")
         return record
 
-    async def list_scans(self, workspace_id: str, *, limit: int = 50) -> tuple[ScanRecord, ...]:
+    async def list_scans(
+        self, workspace_id: str, *, limit: int = 50, offset: int = 0
+    ) -> tuple[ScanRecord, ...]:
         return await asyncio.to_thread(
-            repo.list_scans, self._database.connection, workspace_id, limit=limit
+            repo.list_scans,
+            self._database.connection,
+            workspace_id,
+            limit=limit,
+            offset=offset,
         )
+
+    async def count_scans(self, workspace_id: str) -> int:
+        return await asyncio.to_thread(repo.count_scans, self._database.connection, workspace_id)
 
     async def save_checkpoint(self, scan_id: str, checkpoint: ScanCheckpoint) -> None:
         await asyncio.to_thread(self._save_checkpoint, scan_id, checkpoint)
@@ -287,7 +298,12 @@ class Storage:
         return PersistedCounts(assets=len(unique_assets), findings=len(unique_findings))
 
     async def list_assets(
-        self, workspace_id: str, *, kind: str | None = None, limit: int = 500
+        self,
+        workspace_id: str,
+        *,
+        kind: str | None = None,
+        limit: int = 500,
+        offset: int = 0,
     ) -> tuple[AssetRecord, ...]:
         return await asyncio.to_thread(
             repo.list_assets,
@@ -295,13 +311,30 @@ class Storage:
             workspace_id,
             kind=kind,
             limit=limit,
+            offset=offset,
+        )
+
+    async def list_assets_for_scan(
+        self, scan_id: str, *, limit: int = 500, offset: int = 0
+    ) -> tuple[AssetRecord, ...]:
+        return await asyncio.to_thread(
+            repo.list_assets_for_scan,
+            self._database.connection,
+            scan_id,
+            limit=limit,
+            offset=offset,
         )
 
     async def count_assets(self, workspace_id: str) -> int:
         return await asyncio.to_thread(repo.count_assets, self._database.connection, workspace_id)
 
     async def list_findings(
-        self, workspace_id: str, *, scan_id: str | None = None, limit: int = 500
+        self,
+        workspace_id: str,
+        *,
+        scan_id: str | None = None,
+        limit: int = 500,
+        offset: int = 0,
     ) -> tuple[FindingRecord, ...]:
         return await asyncio.to_thread(
             repo.list_findings,
@@ -309,10 +342,81 @@ class Storage:
             workspace_id,
             scan_id=scan_id,
             limit=limit,
+            offset=offset,
         )
 
     async def count_findings(self, workspace_id: str) -> int:
         return await asyncio.to_thread(repo.count_findings, self._database.connection, workspace_id)
+
+    # -- reports ------------------------------------------------------------
+
+    async def create_report(self, record: ReportRecord) -> ReportRecord:
+        await asyncio.to_thread(self._create_report, record)
+        return record
+
+    def _create_report(self, record: ReportRecord) -> None:
+        with self._database.transaction() as connection:
+            repo.insert_report(connection, record)
+
+    async def get_report(self, report_id: str) -> ReportRecord | None:
+        return await asyncio.to_thread(repo.get_report, self._database.connection, report_id)
+
+    async def list_reports(
+        self, workspace_id: str, *, limit: int = 100, offset: int = 0
+    ) -> tuple[ReportRecord, ...]:
+        return await asyncio.to_thread(
+            repo.list_reports,
+            self._database.connection,
+            workspace_id,
+            limit=limit,
+            offset=offset,
+        )
+
+    # -- retention ----------------------------------------------------------
+
+    async def cleanup_workspace(
+        self,
+        workspace_id: str,
+        *,
+        older_than_days: int,
+        now: datetime | None = None,
+        dry_run: bool = True,
+    ) -> CleanupPlan:
+        return await asyncio.to_thread(
+            self._cleanup_workspace,
+            workspace_id,
+            older_than_days,
+            now or utc_now(),
+            dry_run,
+        )
+
+    def _cleanup_workspace(
+        self,
+        workspace_id: str,
+        older_than_days: int,
+        now: datetime,
+        dry_run: bool,
+    ) -> CleanupPlan:
+        if older_than_days < 1:
+            raise ValueError("older_than_days must be at least 1")
+        cutoff = now - timedelta(days=older_than_days)
+        with self._database.transaction() as connection:
+            if repo.get_workspace(connection, workspace_id) is None:
+                raise WorkspaceNotFound(f"workspace not found: {workspace_id}")
+            return cleanup_workspace_database(
+                connection,
+                workspace_id,
+                older_than_days=older_than_days,
+                cutoff=cutoff,
+                now=now,
+                dry_run=dry_run,
+            )
+
+    async def vacuum(self) -> None:
+        await asyncio.to_thread(self._vacuum)
+
+    def _vacuum(self) -> None:
+        self._database.vacuum()
 
     # -- provider cache -----------------------------------------------------
 

@@ -10,20 +10,24 @@ from reconforge.storage.records import (
     FindingRecord,
     ModuleRunRecord,
     PersistedCounts,
+    ReportRecord,
     ScanCheckpoint,
     ScanRecord,
     WorkspaceRecord,
 )
+from reconforge.storage.retention import CleanupPlan
 from reconforge.storage.storage import Storage
 
 __all__ = [
     "AssetRecord",
     "AuditLog",
     "AuditRecord",
+    "CleanupPlan",
     "Database",
     "FindingRecord",
     "ModuleRunRecord",
     "PersistedCounts",
+    "ReportRecord",
     "ScanCheckpoint",
     "ScanRecord",
     "Storage",

@@ -125,6 +125,15 @@ class Database:
         row = self.query_one("PRAGMA user_version")
         return int(row[0]) if row is not None else 0
 
+    def vacuum(self) -> None:
+        """Rebuild the database file outside any transaction."""
+
+        with self._lock:
+            try:
+                self.connection.execute("VACUUM")
+            except sqlite3.Error as exc:
+                raise StorageError("database VACUUM failed", detail=str(exc)) from exc
+
     def migration_files(self) -> list[tuple[int, Path]]:
         if not self._migrations_dir.is_dir():
             raise MigrationError(f"migrations directory is missing: {self._migrations_dir}")

@@ -220,6 +220,28 @@ class FindingRecord:
 
 
 @dataclass(frozen=True, slots=True)
+class ReportRecord:
+    """Metadata for one generated report or comparison file."""
+
+    id: str
+    workspace_id: str | None
+    scan_id: str | None
+    format: str
+    path: str
+    created_at: datetime
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "workspace_id": self.workspace_id,
+            "scan_id": self.scan_id,
+            "format": self.format,
+            "path": self.path,
+            "created_at": to_iso(self.created_at),
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class AuditRecord:
     ts: datetime
     action: str
@@ -342,6 +364,17 @@ def finding_from_row(row: Any) -> FindingRecord:
         finding=finding,
         first_seen=from_iso(row["first_seen"]),
         last_seen=from_iso(row["last_seen"]),
+    )
+
+
+def report_from_row(row: Any) -> ReportRecord:
+    return ReportRecord(
+        id=row["id"],
+        workspace_id=row["workspace_id"],
+        scan_id=row["scan_id"],
+        format=row["format"],
+        path=row["path"],
+        created_at=from_iso(row["created_at"]),
     )
 
 

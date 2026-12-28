@@ -21,6 +21,7 @@ from reconforge.storage.records import (
     AuditRecord,
     FindingRecord,
     ModuleRunRecord,
+    ReportRecord,
     ScanCheckpoint,
     ScanRecord,
     WorkspaceRecord,
@@ -29,6 +30,7 @@ from reconforge.storage.records import (
     encode_json,
     finding_from_row,
     module_run_from_row,
+    report_from_row,
     scan_from_row,
     workspace_from_row,
 )
@@ -148,18 +150,29 @@ def get_scan(connection: sqlite3.Connection, scan_id: str) -> ScanRecord | None:
 
 
 def list_scans(
-    connection: sqlite3.Connection, workspace_id: str, *, limit: int = 50
+    connection: sqlite3.Connection,
+    workspace_id: str,
+    *,
+    limit: int = 50,
+    offset: int = 0,
 ) -> tuple[ScanRecord, ...]:
     rows = connection.execute(
         """
         SELECT * FROM scans
          WHERE workspace_id = ?
-         ORDER BY started_at DESC
-         LIMIT ?
+         ORDER BY started_at DESC, id DESC
+         LIMIT ? OFFSET ?
         """,
-        (workspace_id, max(1, limit)),
+        (workspace_id, max(1, limit), max(0, offset)),
     ).fetchall()
     return tuple(scan_from_row(row) for row in rows)
+
+
+def count_scans(connection: sqlite3.Connection, workspace_id: str) -> int:
+    row = connection.execute(
+        "SELECT COUNT(*) AS total FROM scans WHERE workspace_id = ?", (workspace_id,)
+    ).fetchone()
+    return int(row["total"]) if row is not None else 0
 
 
 def update_scan_status(
@@ -370,11 +383,17 @@ def list_assets(
     *,
     kind: str | None = None,
     limit: int = 500,
+    offset: int = 0,
 ) -> tuple[AssetRecord, ...]:
     if kind is None:
         rows = connection.execute(
-            "SELECT * FROM assets WHERE workspace_id = ? ORDER BY kind, normalized LIMIT ?",
-            (workspace_id, max(1, limit)),
+            """
+            SELECT * FROM assets
+             WHERE workspace_id = ?
+             ORDER BY kind, normalized
+             LIMIT ? OFFSET ?
+            """,
+            (workspace_id, max(1, limit), max(0, offset)),
         ).fetchall()
     else:
         rows = connection.execute(
@@ -382,10 +401,31 @@ def list_assets(
             SELECT * FROM assets
              WHERE workspace_id = ? AND kind = ?
              ORDER BY normalized
-             LIMIT ?
+             LIMIT ? OFFSET ?
             """,
-            (workspace_id, kind, max(1, limit)),
+            (workspace_id, kind, max(1, limit), max(0, offset)),
         ).fetchall()
+    return tuple(asset_from_row(row) for row in rows)
+
+
+def list_assets_for_scan(
+    connection: sqlite3.Connection,
+    scan_id: str,
+    *,
+    limit: int = 500,
+    offset: int = 0,
+) -> tuple[AssetRecord, ...]:
+    rows = connection.execute(
+        """
+        SELECT DISTINCT a.*
+          FROM assets a
+          JOIN asset_sources s ON s.asset_id = a.id
+         WHERE s.scan_id = ?
+         ORDER BY a.kind, a.normalized
+         LIMIT ? OFFSET ?
+        """,
+        (scan_id, max(1, limit), max(0, offset)),
+    ).fetchall()
     return tuple(asset_from_row(row) for row in rows)
 
 
@@ -402,26 +442,29 @@ def list_findings(
     *,
     scan_id: str | None = None,
     limit: int = 500,
+    offset: int = 0,
 ) -> tuple[FindingRecord, ...]:
+    severity_order = """
+        ORDER BY CASE severity
+            WHEN 'critical' THEN 0
+            WHEN 'high' THEN 1
+            WHEN 'medium' THEN 2
+            WHEN 'low' THEN 3
+            WHEN 'info' THEN 4
+            ELSE 5
+        END, title, id
+        LIMIT ? OFFSET ?
+    """
     if scan_id is None:
         rows = connection.execute(
-            """
-            SELECT * FROM findings
-             WHERE workspace_id = ?
-             ORDER BY severity, title
-             LIMIT ?
-            """,
-            (workspace_id, max(1, limit)),
+            f"SELECT * FROM findings WHERE workspace_id = ? {severity_order}",  # noqa: S608
+            (workspace_id, max(1, limit), max(0, offset)),
         ).fetchall()
     else:
         rows = connection.execute(
-            """
-            SELECT * FROM findings
-             WHERE workspace_id = ? AND scan_id = ?
-             ORDER BY severity, title
-             LIMIT ?
-            """,
-            (workspace_id, scan_id, max(1, limit)),
+            f"SELECT * FROM findings WHERE workspace_id = ? AND scan_id = ?"  # noqa: S608
+            f" {severity_order}",
+            (workspace_id, scan_id, max(1, limit), max(0, offset)),
         ).fetchall()
     return tuple(finding_from_row(row) for row in rows)
 
@@ -498,6 +541,52 @@ def delete_expired_cache(connection: sqlite3.Connection, *, now: datetime) -> in
         (_iso(now),),
     )
     return int(cursor.rowcount or 0)
+
+
+# ---------------------------------------------------------------------------
+# Reports
+# ---------------------------------------------------------------------------
+
+
+def insert_report(connection: sqlite3.Connection, record: ReportRecord) -> None:
+    connection.execute(
+        """
+        INSERT INTO reports (id, workspace_id, scan_id, format, path, created_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        (
+            record.id,
+            record.workspace_id,
+            record.scan_id,
+            record.format,
+            record.path,
+            _iso(record.created_at),
+        ),
+    )
+
+
+def get_report(connection: sqlite3.Connection, report_id: str) -> ReportRecord | None:
+    row = connection.execute("SELECT * FROM reports WHERE id = ?", (report_id,)).fetchone()
+    return report_from_row(row) if row is not None else None
+
+
+def list_reports(
+    connection: sqlite3.Connection,
+    workspace_id: str,
+    *,
+    limit: int = 100,
+    offset: int = 0,
+) -> tuple[ReportRecord, ...]:
+    rows = connection.execute(
+        """
+        SELECT * FROM reports
+         WHERE workspace_id = ?
+         ORDER BY created_at DESC, id DESC
+         LIMIT ? OFFSET ?
+        """,
+        (workspace_id, max(1, limit), max(0, offset)),
+    ).fetchall()
+    return tuple(report_from_row(row) for row in rows)
 
 
 # ---------------------------------------------------------------------------

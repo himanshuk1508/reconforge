@@ -1,0 +1,241 @@
+{
+  "appendix": {
+    "max_assets": 10000,
+    "max_findings": 5000,
+    "notes": [
+      "All dynamic text, mapping values, and URL query parameters pass through the report redaction pass before rendering.",
+      "CSV exports prefix formula-leading cells; HTML reports autoescape dynamic values and load no remote assets.",
+      "An asset is an observable entity; a finding is an observation or interpretation about an asset."
+    ],
+    "redaction_applied": true,
+    "truncated_assets": false,
+    "truncated_findings": false
+  },
+  "assets": {
+    "counts_by_kind": {
+      "domain": 1,
+      "subdomain": 1,
+      "url": 1
+    },
+    "items": [
+      {
+        "attributes": {
+          "source": "passive"
+        },
+        "first_seen": "2026-01-15T10:00:30.000000Z",
+        "in_scope": true,
+        "kind": "domain",
+        "last_seen": "2026-01-15T10:00:30.000000Z",
+        "normalized": "example.com",
+        "value": "example.com"
+      },
+      {
+        "attributes": {},
+        "first_seen": "2026-01-15T10:00:30.000000Z",
+        "in_scope": true,
+        "kind": "subdomain",
+        "last_seen": "2026-01-15T10:00:30.000000Z",
+        "normalized": "api.example.com",
+        "value": "api.example.com"
+      },
+      {
+        "attributes": {},
+        "first_seen": "2026-01-15T10:00:30.000000Z",
+        "in_scope": true,
+        "kind": "url",
+        "last_seen": "2026-01-15T10:00:30.000000Z",
+        "normalized": "https://api.example.com/v1?view=1",
+        "value": "https://api.example.com/v1?view=1"
+      }
+    ],
+    "total": 3,
+    "truncated": false
+  },
+  "authorization": {
+    "allow": {
+      "domains": [
+        {
+          "domain": "example.com",
+          "include_subdomains": true
+        }
+      ],
+      "ips": [
+        "93.184.216.0/24"
+      ],
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "ports": [
+        "80",
+        "443"
+      ],
+      "schemes": [
+        "http",
+        "https"
+      ]
+    },
+    "confirmed": true,
+    "deny": {
+      "domains": [
+        {
+          "domain": "deny.example.com",
+          "include_subdomains": true
+        }
+      ],
+      "ips": []
+    },
+    "reference": "TICKET-123",
+    "scope_digest": "91049ce9757426e22f1c059dab06622180a3bc2052f2b78861968860ee2258c4",
+    "statement": "This report documents reconnaissance performed only within the scope recorded below and the workspace scope digest. Findings describe observations and potential issues; they are not proof of exploitability."
+  },
+  "findings": {
+    "counts_by_severity": {
+      "critical": 1,
+      "high": 1
+    },
+    "items": [
+      {
+        "asset_key": "api.example.com",
+        "confidence": "medium",
+        "description": "The endpoint negotiated TLSv1.0.",
+        "evidence": {
+          "protocol": "TLSv1.0"
+        },
+        "first_seen": "2026-01-15T10:00:30.000000Z",
+        "last_seen": "2026-01-15T10:00:30.000000Z",
+        "module": "active.tls",
+        "references": [],
+        "severity": "critical",
+        "tags": [
+          "tls"
+        ],
+        "title": "Weak TLS protocol",
+        "type": "tls.weak_protocol"
+      },
+      {
+        "asset_key": "example.com",
+        "confidence": "high",
+        "description": "The response omits Content-Security-Policy.",
+        "evidence": {
+          "header": "content-security-policy"
+        },
+        "first_seen": "2026-01-15T10:00:30.000000Z",
+        "last_seen": "2026-01-15T10:00:30.000000Z",
+        "module": "active.headers",
+        "references": [
+          "https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP"
+        ],
+        "severity": "high",
+        "tags": [
+          "headers"
+        ],
+        "title": "Missing security header",
+        "type": "headers.missing"
+      }
+    ],
+    "total": 2,
+    "truncated": false
+  },
+  "generated_at": "2026-01-16T12:00:00.000000Z",
+  "kind": "reconforge.report",
+  "limitations": {
+    "items": [
+      "Reconnaissance results reflect only the modules and wordlists executed during the recorded scans; unrun checks may reveal additional assets or findings.",
+      "Passive and third-party sources can be stale or incomplete; absence of an asset is not proof of nonexistence.",
+      "Findings describe observations and potential issues; they are not proof of exploitability and should be validated by an authorized analyst.",
+      "Scope decisions and authorization apply to the workspace scope digest recorded at report time; historical scans retain their own scope digest."
+    ]
+  },
+  "methodology": [
+    {
+      "description": "Workspace assets and findings were read from the local SQLite store without modifying scan state.",
+      "title": "Inventory"
+    },
+    {
+      "description": "Scan scan_fixed ran profile safe against example.com using the scan command.",
+      "title": "Collection"
+    },
+    {
+      "description": "Every active network operation was validated against the recorded scope policy before execution, including redirects and resolved addresses.",
+      "title": "Scope enforcement"
+    },
+    {
+      "description": "Findings record observations and inference with explicit severity and confidence; severity alone is not a claim of exploitability.",
+      "title": "Confidence"
+    },
+    {
+      "description": "Credential-shaped values, sensitive mapping keys, and sensitive URL query parameters were redacted before rendering.",
+      "title": "Redaction"
+    }
+  ],
+  "scan": {
+    "authorization_ref": "TICKET-123",
+    "command": "scan",
+    "finished_at": "2026-01-15T10:00:30.000000Z",
+    "id": "scan_fixed",
+    "modules": [
+      {
+        "category": "passive",
+        "error": null,
+        "finished_at": "2026-01-15T10:00:30.000000Z",
+        "metrics": {
+          "records": 1,
+          "requests": 2
+        },
+        "module": "passive.dns",
+        "started_at": "2026-01-15T10:00:25.000000Z",
+        "status": "ok"
+      }
+    ],
+    "profile": "safe",
+    "scope_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "started_at": "2026-01-15T10:00:00.000000Z",
+    "status": "completed",
+    "target": "example.com",
+    "tool_version": "0.1.0-test"
+  },
+  "schema_version": 1,
+  "summary": {
+    "assets": 3,
+    "assets_by_kind": {
+      "domain": 1,
+      "subdomain": 1,
+      "url": 1
+    },
+    "findings": 2,
+    "findings_by_severity": {
+      "critical": 1,
+      "high": 1
+    },
+    "module_statuses": {
+      "ok": 1
+    },
+    "scans": 1
+  },
+  "tool_versions": {
+    "items": [
+      {
+        "name": "python",
+        "version": "3.12.0"
+      },
+      {
+        "name": "reconforge",
+        "version": "0.1.0-test"
+      },
+      {
+        "name": "report_schema",
+        "version": "1"
+      }
+    ]
+  },
+  "workspace": {
+    "authorization_ref": "TICKET-123",
+    "created_at": "2026-01-10T09:00:00.000000Z",
+    "id": "ws_fixed",
+    "name": "Acme Lab",
+    "scope_digest": "91049ce9757426e22f1c059dab06622180a3bc2052f2b78861968860ee2258c4",
+    "slug": "acme-lab",
+    "updated_at": "2026-01-11T09:00:00.000000Z"
+  }
+}

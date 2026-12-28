@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+  <title>ReconForge Report - {{ report.workspace.name }}</title>
+  <style>
+    :root { color-scheme: light; }
+    body { margin: 0; padding: 2rem; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #1f2933; background: #ffffff; line-height: 1.45; }
+    main { max-width: 1100px; margin: 0 auto; }
+    header { border-bottom: 2px solid #334e68; margin-bottom: 1.5rem; padding-bottom: 0.75rem; }
+    h1 { margin: 0 0 0.25rem; font-size: 1.8rem; color: #243b53; }
+    h2 { margin-top: 2rem; border-bottom: 1px solid #d9e2ec; padding-bottom: 0.25rem; font-size: 1.3rem; color: #243b53; }
+    h3 { margin-top: 1.25rem; font-size: 1.05rem; color: #334e68; }
+    h4 { margin: 0 0 0.5rem; font-size: 1rem; }
+    .meta { margin: 0.15rem 0; color: #52606d; font-size: 0.9rem; }
+    .muted { color: #616e7c; }
+    table { width: 100%; border-collapse: collapse; margin: 0.75rem 0 1rem; font-size: 0.9rem; }
+    th, td { border: 1px solid #d9e2ec; padding: 0.4rem 0.55rem; text-align: left; vertical-align: top; word-break: break-word; }
+    th { background: #f0f4f8; color: #243b53; }
+    tbody tr:nth-child(even) { background: #fbfdff; }
+    blockquote { margin: 0.75rem 0; padding: 0.6rem 0.9rem; border-left: 4px solid #486581; background: #f0f4f8; }
+    pre { margin: 0.5rem 0 1rem; padding: 0.6rem; background: #f0f4f8; border: 1px solid #d9e2ec; overflow-x: auto; white-space: pre-wrap; word-break: break-word; font-size: 0.85rem; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.88em; }
+    ul, ol { padding-left: 1.4rem; }
+    article { border: 1px solid #d9e2ec; border-radius: 4px; padding: 0.75rem 0.9rem; margin: 0.75rem 0; }
+    .severity { display: inline-block; padding: 0.05rem 0.45rem; border-radius: 3px; background: #e0e8f0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.03em; }
+    .severity-critical { background: #f8d7da; color: #7a1f28; }
+    .severity-high { background: #fde2cf; color: #8a3b00; }
+    .severity-medium { background: #fff3c4; color: #6b5200; }
+    .severity-low { background: #dff1e7; color: #1f5c3a; }
+    .severity-info { background: #e3e8ef; color: #334e68; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>ReconForge Report</h1>
+      <p class="meta">{{ report.workspace.name }} ({{ report.workspace.slug }})</p>
+      <p class="meta">Generated {{ report.generated_at }} | Schema v{{ report.schema_version }} | {{ report.kind }}</p>
+    </header>
+
+    <section id="workspace">
+      <h2>Workspace</h2>
+      <table>
+        <tbody>
+          <tr><th>Name</th><td>{{ report.workspace.name }}</td></tr>
+          <tr><th>Slug</th><td>{{ report.workspace.slug }}</td></tr>
+          <tr><th>ID</th><td>{{ report.workspace.id }}</td></tr>
+          <tr><th>Created</th><td>{{ report.workspace.created_at }}</td></tr>
+          <tr><th>Updated</th><td>{{ report.workspace.updated_at }}</td></tr>
+          <tr><th>Authorization reference</th><td>{{ report.workspace.authorization_ref or "-" }}</td></tr>
+          <tr><th>Scope digest</th><td><code>{{ report.workspace.scope_digest }}</code></td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="authorization">
+      <h2>Authorization and Scope</h2>
+      <blockquote>{{ report.authorization.statement }}</blockquote>
+      <table>
+        <tbody>
+          <tr><th>Authorization reference</th><td>{{ report.authorization.reference or "-" }}</td></tr>
+          <tr><th>Authorization confirmed</th><td>{{ "yes" if report.authorization.confirmed else "no" }}</td></tr>
+          <tr><th>Scope digest</th><td><code>{{ report.authorization.scope_digest }}</code></td></tr>
+        </tbody>
+      </table>
+      <table>
+        <thead><tr><th>Scope rule</th><th>Value</th></tr></thead>
+        <tbody>
+          {% for rule in report.authorization.allow.domains %}
+          <tr><td>Allow domain</td><td>{{ rule.domain }} (subdomains: {{ "yes" if rule.include_subdomains else "no" }})</td></tr>
+          {% endfor %}
+          {% for value in report.authorization.allow.ips %}
+          <tr><td>Allow IP/network</td><td>{{ value }}</td></tr>
+          {% endfor %}
+          <tr><td>Allow ports</td><td>{% if report.authorization.allow.ports is not none %}{{ report.authorization.allow.ports | join(", ") }}{% else %}all{% endif %}</td></tr>
+          <tr><td>Allow schemes</td><td>{{ report.authorization.allow.schemes | join(", ") or "-" }}</td></tr>
+          <tr><td>Allow methods</td><td>{{ report.authorization.allow.methods | join(", ") or "-" }}</td></tr>
+          {% for rule in report.authorization.deny.domains %}
+          <tr><td>Deny domain</td><td>{{ rule.domain }} (subdomains: {{ "yes" if rule.include_subdomains else "no" }})</td></tr>
+          {% endfor %}
+          {% for value in report.authorization.deny.ips %}
+          <tr><td>Deny IP/network</td><td>{{ value }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    <section id="scan">
+      <h2>Scan</h2>
+      {% if report.scan %}
+      <table>
+        <tbody>
+          <tr><th>ID</th><td><code>{{ report.scan.id }}</code></td></tr>
+          <tr><th>Target</th><td>{{ report.scan.target }}</td></tr>
+          <tr><th>Profile</th><td>{{ report.scan.profile }}</td></tr>
+          <tr><th>Command</th><td>{{ report.scan.command }}</td></tr>
+          <tr><th>Status</th><td>{{ report.scan.status }}</td></tr>
+          <tr><th>Started</th><td>{{ report.scan.started_at }}</td></tr>
+          <tr><th>Finished</th><td>{{ report.scan.finished_at or "-" }}</td></tr>
+          <tr><th>Scope digest</th><td><code>{{ report.scan.scope_digest }}</code></td></tr>
+          <tr><th>Authorization reference</th><td>{{ report.scan.authorization_ref or "-" }}</td></tr>
+          <tr><th>Tool version</th><td>{{ report.scan.tool_version or "-" }}</td></tr>
+        </tbody>
+      </table>
+      {% if report.scan.modules %}
+      <h3>Modules</h3>
+      <table>
+        <thead><tr><th>Module</th><th>Category</th><th>Status</th><th>Started</th><th>Finished</th><th>Metrics</th><th>Error</th></tr></thead>
+        <tbody>
+          {% for module in report.scan.modules %}
+          <tr>
+            <td>{{ module.module }}</td>
+            <td>{{ module.category }}</td>
+            <td>{{ module.status }}</td>
+            <td>{{ module.started_at }}</td>
+            <td>{{ module.finished_at or "-" }}</td>
+            <td><code>{{ module.metrics | tojson }}</code></td>
+            <td>{% if module.error %}<code>{{ module.error | tojson }}</code>{% else %}-{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
+      {% else %}
+      <p class="muted">No scan is recorded in this workspace.</p>
+      {% endif %}
+    </section>
+
+    <section id="methodology">
+      <h2>Methodology</h2>
+      <ol>
+        {% for step in report.methodology %}
+        <li><strong>{{ step.title }}.</strong> {{ step.description }}</li>
+        {% endfor %}
+      </ol>
+    </section>
+
+    <section id="summary">
+      <h2>Summary</h2>
+      <table>
+        <thead><tr><th>Metric</th><th>Count</th></tr></thead>
+        <tbody>
+          <tr><td>Scans</td><td>{{ report.summary.scans }}</td></tr>
+          <tr><td>Assets</td><td>{{ report.summary.assets }}</td></tr>
+          <tr><td>Findings</td><td>{{ report.summary.findings }}</td></tr>
+        </tbody>
+      </table>
+      {% if report.summary.assets_by_kind %}
+      <h3>Assets by Kind</h3>
+      <table>
+        <thead><tr><th>Kind</th><th>Count</th></tr></thead>
+        <tbody>
+          {% for kind, count in report.summary.assets_by_kind.items() %}
+          <tr><td>{{ kind }}</td><td>{{ count }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
+      {% if report.summary.findings_by_severity %}
+      <h3>Findings by Severity</h3>
+      <table>
+        <thead><tr><th>Severity</th><th>Count</th></tr></thead>
+        <tbody>
+          {% for severity, count in report.summary.findings_by_severity.items() %}
+          <tr><td>{{ severity }}</td><td>{{ count }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
+      {% if report.summary.module_statuses %}
+      <h3>Module Outcomes</h3>
+      <table>
+        <thead><tr><th>Status</th><th>Count</th></tr></thead>
+        <tbody>
+          {% for status, count in report.summary.module_statuses.items() %}
+          <tr><td>{{ status }}</td><td>{{ count }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
+    </section>
+
+    <section id="assets">
+      <h2>Assets</h2>
+      <p>Total stored assets: {{ report.assets.total }} | Included: {{ report.assets["items"] | length }} | Truncated: {{ "yes" if report.assets.truncated else "no" }}</p>
+      {% if report.assets["items"] %}
+      <table>
+        <thead><tr><th>Kind</th><th>Value</th><th>In scope</th><th>First seen</th><th>Last seen</th><th>Attributes</th></tr></thead>
+        <tbody>
+          {% for item in report.assets["items"] %}
+          <tr>
+            <td>{{ item.kind }}</td>
+            <td>{{ item.value }}</td>
+            <td>{{ "yes" if item.in_scope else "no" }}</td>
+            <td>{{ item.first_seen }}</td>
+            <td>{{ item.last_seen }}</td>
+            <td><code>{{ item.attributes_json }}</code></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="muted">No assets are stored in this workspace.</p>
+      {% endif %}
+    </section>
+
+    <section id="findings">
+      <h2>Findings</h2>
+      <p>Total stored findings: {{ report.findings.total }} | Included: {{ report.findings["items"] | length }} | Truncated: {{ "yes" if report.findings.truncated else "no" }}</p>
+      {% if report.findings.counts_by_severity %}
+      <table>
+        <thead><tr><th>Severity</th><th>Count</th></tr></thead>
+        <tbody>
+          {% for severity, count in report.findings.counts_by_severity.items() %}
+          <tr><td>{{ severity }}</td><td>{{ count }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
+      {% if not report.findings["items"] %}
+      <p class="muted">No findings are stored in this workspace.</p>
+      {% endif %}
+      {% for group in severity_groups %}
+      <h3>{{ group.severity | title }} ({{ group["items"] | length }})</h3>
+      {% for item in group["items"] %}
+      <article class="finding">
+        <h4><span class="severity severity-{{ item.severity }}">{{ item.severity }}</span> {{ item.title }}</h4>
+        <table>
+          <tbody>
+            <tr><th>Confidence</th><td>{{ item.confidence }}</td></tr>
+            <tr><th>Module</th><td>{{ item.module }}</td></tr>
+            <tr><th>Type</th><td>{{ item.type }}</td></tr>
+            <tr><th>Asset</th><td>{{ item.asset_key or "-" }}</td></tr>
+            <tr><th>First seen</th><td>{{ item.first_seen }}</td></tr>
+            <tr><th>Last seen</th><td>{{ item.last_seen }}</td></tr>
+            <tr><th>Tags</th><td>{{ item.tags | join(", ") or "-" }}</td></tr>
+            <tr><th>References</th><td>{% if item.references %}{% for reference in item.references %}<code>{{ reference }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% else %}-{% endif %}</td></tr>
+          </tbody>
+        </table>
+        <p>{{ item.description }}</p>
+        <pre><code>{{ item.evidence_json }}</code></pre>
+      </article>
+      {% endfor %}
+      {% endfor %}
+    </section>
+
+    <section id="limitations">
+      <h2>Limitations</h2>
+      <ul>
+        {% for item in report.limitations["items"] %}
+        <li>{{ item }}</li>
+        {% endfor %}
+      </ul>
+    </section>
+
+    <section id="tool-versions">
+      <h2>Tool Versions</h2>
+      <table>
+        <thead><tr><th>Tool</th><th>Version</th></tr></thead>
+        <tbody>
+          {% for item in report.tool_versions["items"] %}
+          <tr><td>{{ item.name }}</td><td>{{ item.version }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    <section id="appendix">
+      <h2>Appendix</h2>
+      <table>
+        <tbody>
+          <tr><th>Redaction applied</th><td>{{ "yes" if report.appendix.redaction_applied else "no" }}</td></tr>
+          <tr><th>Max assets</th><td>{{ report.appendix.max_assets }}</td></tr>
+          <tr><th>Max findings</th><td>{{ report.appendix.max_findings }}</td></tr>
+          <tr><th>Truncated assets</th><td>{{ "yes" if report.appendix.truncated_assets else "no" }}</td></tr>
+          <tr><th>Truncated findings</th><td>{{ "yes" if report.appendix.truncated_findings else "no" }}</td></tr>
+        </tbody>
+      </table>
+      <ul>
+        {% for note in report.appendix.notes %}
+        <li>{{ note }}</li>
+        {% endfor %}
+      </ul>
+    </section>
+  </main>
+</body>
+</html>

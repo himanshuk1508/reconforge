@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+  <title>ReconForge Report - Acme Lab</title>
+  <style>
+    :root { color-scheme: light; }
+    body { margin: 0; padding: 2rem; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #1f2933; background: #ffffff; line-height: 1.45; }
+    main { max-width: 1100px; margin: 0 auto; }
+    header { border-bottom: 2px solid #334e68; margin-bottom: 1.5rem; padding-bottom: 0.75rem; }
+    h1 { margin: 0 0 0.25rem; font-size: 1.8rem; color: #243b53; }
+    h2 { margin-top: 2rem; border-bottom: 1px solid #d9e2ec; padding-bottom: 0.25rem; font-size: 1.3rem; color: #243b53; }
+    h3 { margin-top: 1.25rem; font-size: 1.05rem; color: #334e68; }
+    h4 { margin: 0 0 0.5rem; font-size: 1rem; }
+    .meta { margin: 0.15rem 0; color: #52606d; font-size: 0.9rem; }
+    .muted { color: #616e7c; }
+    table { width: 100%; border-collapse: collapse; margin: 0.75rem 0 1rem; font-size: 0.9rem; }
+    th, td { border: 1px solid #d9e2ec; padding: 0.4rem 0.55rem; text-align: left; vertical-align: top; word-break: break-word; }
+    th { background: #f0f4f8; color: #243b53; }
+    tbody tr:nth-child(even) { background: #fbfdff; }
+    blockquote { margin: 0.75rem 0; padding: 0.6rem 0.9rem; border-left: 4px solid #486581; background: #f0f4f8; }
+    pre { margin: 0.5rem 0 1rem; padding: 0.6rem; background: #f0f4f8; border: 1px solid #d9e2ec; overflow-x: auto; white-space: pre-wrap; word-break: break-word; font-size: 0.85rem; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.88em; }
+    ul, ol { padding-left: 1.4rem; }
+    article { border: 1px solid #d9e2ec; border-radius: 4px; padding: 0.75rem 0.9rem; margin: 0.75rem 0; }
+    .severity { display: inline-block; padding: 0.05rem 0.45rem; border-radius: 3px; background: #e0e8f0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.03em; }
+    .severity-critical { background: #f8d7da; color: #7a1f28; }
+    .severity-high { background: #fde2cf; color: #8a3b00; }
+    .severity-medium { background: #fff3c4; color: #6b5200; }
+    .severity-low { background: #dff1e7; color: #1f5c3a; }
+    .severity-info { background: #e3e8ef; color: #334e68; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>ReconForge Report</h1>
+      <p class="meta">Acme Lab (acme-lab)</p>
+      <p class="meta">Generated 2026-01-16T12:00:00.000000Z | Schema v1 | reconforge.report</p>
+    </header>
+
+    <section id="workspace">
+      <h2>Workspace</h2>
+      <table>
+        <tbody>
+          <tr><th>Name</th><td>Acme Lab</td></tr>
+          <tr><th>Slug</th><td>acme-lab</td></tr>
+          <tr><th>ID</th><td>ws_fixed</td></tr>
+          <tr><th>Created</th><td>2026-01-10T09:00:00.000000Z</td></tr>
+          <tr><th>Updated</th><td>2026-01-11T09:00:00.000000Z</td></tr>
+          <tr><th>Authorization reference</th><td>TICKET-123</td></tr>
+          <tr><th>Scope digest</th><td><code>91049ce9757426e22f1c059dab06622180a3bc2052f2b78861968860ee2258c4</code></td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="authorization">
+      <h2>Authorization and Scope</h2>
+      <blockquote>This report documents reconnaissance performed only within the scope recorded below and the workspace scope digest. Findings describe observations and potential issues; they are not proof of exploitability.</blockquote>
+      <table>
+        <tbody>
+          <tr><th>Authorization reference</th><td>TICKET-123</td></tr>
+          <tr><th>Authorization confirmed</th><td>yes</td></tr>
+          <tr><th>Scope digest</th><td><code>91049ce9757426e22f1c059dab06622180a3bc2052f2b78861968860ee2258c4</code></td></tr>
+        </tbody>
+      </table>
+      <table>
+        <thead><tr><th>Scope rule</th><th>Value</th></tr></thead>
+        <tbody>
+          <tr><td>Allow domain</td><td>example.com (subdomains: yes)</td></tr>
+          <tr><td>Allow IP/network</td><td>93.184.216.0/24</td></tr>
+          <tr><td>Allow ports</td><td>80, 443</td></tr>
+          <tr><td>Allow schemes</td><td>http, https</td></tr>
+          <tr><td>Allow methods</td><td>GET, HEAD</td></tr>
+          <tr><td>Deny domain</td><td>deny.example.com (subdomains: yes)</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="scan">
+      <h2>Scan</h2>
+      <table>
+        <tbody>
+          <tr><th>ID</th><td><code>scan_fixed</code></td></tr>
+          <tr><th>Target</th><td>example.com</td></tr>
+          <tr><th>Profile</th><td>safe</td></tr>
+          <tr><th>Command</th><td>scan</td></tr>
+          <tr><th>Status</th><td>completed</td></tr>
+          <tr><th>Started</th><td>2026-01-15T10:00:00.000000Z</td></tr>
+          <tr><th>Finished</th><td>2026-01-15T10:00:30.000000Z</td></tr>
+          <tr><th>Scope digest</th><td><code>aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</code></td></tr>
+          <tr><th>Authorization reference</th><td>TICKET-123</td></tr>
+          <tr><th>Tool version</th><td>0.1.0-test</td></tr>
+        </tbody>
+      </table>
+      <h3>Modules</h3>
+      <table>
+        <thead><tr><th>Module</th><th>Category</th><th>Status</th><th>Started</th><th>Finished</th><th>Metrics</th><th>Error</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>passive.dns</td>
+            <td>passive</td>
+            <td>ok</td>
+            <td>2026-01-15T10:00:25.000000Z</td>
+            <td>2026-01-15T10:00:30.000000Z</td>
+            <td><code>{"records": 1, "requests": 2}</code></td>
+            <td>-</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="methodology">
+      <h2>Methodology</h2>
+      <ol>
+        <li><strong>Inventory.</strong> Workspace assets and findings were read from the local SQLite store without modifying scan state.</li>
+        <li><strong>Collection.</strong> Scan scan_fixed ran profile safe against example.com using the scan command.</li>
+        <li><strong>Scope enforcement.</strong> Every active network operation was validated against the recorded scope policy before execution, including redirects and resolved addresses.</li>
+        <li><strong>Confidence.</strong> Findings record observations and inference with explicit severity and confidence; severity alone is not a claim of exploitability.</li>
+        <li><strong>Redaction.</strong> Credential-shaped values, sensitive mapping keys, and sensitive URL query parameters were redacted before rendering.</li>
+      </ol>
+    </section>
+
+    <section id="summary">
+      <h2>Summary</h2>
+      <table>
+        <thead><tr><th>Metric</th><th>Count</th></tr></thead>
+        <tbody>
+          <tr><td>Scans</td><td>1</td></tr>
+          <tr><td>Assets</td><td>3</td></tr>
+          <tr><td>Findings</td><td>2</td></tr>
+        </tbody>
+      </table>
+      <h3>Assets by Kind</h3>
+      <table>
+        <thead><tr><th>Kind</th><th>Count</th></tr></thead>
+        <tbody>
+          <tr><td>domain</td><td>1</td></tr>
+          <tr><td>subdomain</td><td>1</td></tr>
+          <tr><td>url</td><td>1</td></tr>
+        </tbody>
+      </table>
+      <h3>Findings by Severity</h3>
+      <table>
+        <thead><tr><th>Severity</th><th>Count</th></tr></thead>
+        <tbody>
+          <tr><td>critical</td><td>1</td></tr>
+          <tr><td>high</td><td>1</td></tr>
+        </tbody>
+      </table>
+      <h3>Module Outcomes</h3>
+      <table>
+        <thead><tr><th>Status</th><th>Count</th></tr></thead>
+        <tbody>
+          <tr><td>ok</td><td>1</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="assets">
+      <h2>Assets</h2>
+      <p>Total stored assets: 3 | Included: 3 | Truncated: no</p>
+      <table>
+        <thead><tr><th>Kind</th><th>Value</th><th>In scope</th><th>First seen</th><th>Last seen</th><th>Attributes</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>domain</td>
+            <td>example.com</td>
+            <td>yes</td>
+            <td>2026-01-15T10:00:30.000000Z</td>
+            <td>2026-01-15T10:00:30.000000Z</td>
+            <td><code>{
+  &#34;source&#34;: &#34;passive&#34;
+}</code></td>
+          </tr>
+          <tr>
+            <td>subdomain</td>
+            <td>api.example.com</td>
+            <td>yes</td>
+            <td>2026-01-15T10:00:30.000000Z</td>
+            <td>2026-01-15T10:00:30.000000Z</td>
+            <td><code>{}</code></td>
+          </tr>
+          <tr>
+            <td>url</td>
+            <td>https://api.example.com/v1?view=1</td>
+            <td>yes</td>
+            <td>2026-01-15T10:00:30.000000Z</td>
+            <td>2026-01-15T10:00:30.000000Z</td>
+            <td><code>{}</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="findings">
+      <h2>Findings</h2>
+      <p>Total stored findings: 2 | Included: 2 | Truncated: no</p>
+      <table>
+        <thead><tr><th>Severity</th><th>Count</th></tr></thead>
+        <tbody>
+          <tr><td>critical</td><td>1</td></tr>
+          <tr><td>high</td><td>1</td></tr>
+        </tbody>
+      </table>
+      <h3>Critical (1)</h3>
+      <article class="finding">
+        <h4><span class="severity severity-critical">critical</span> Weak TLS protocol</h4>
+        <table>
+          <tbody>
+            <tr><th>Confidence</th><td>medium</td></tr>
+            <tr><th>Module</th><td>active.tls</td></tr>
+            <tr><th>Type</th><td>tls.weak_protocol</td></tr>
+            <tr><th>Asset</th><td>api.example.com</td></tr>
+            <tr><th>First seen</th><td>2026-01-15T10:00:30.000000Z</td></tr>
+            <tr><th>Last seen</th><td>2026-01-15T10:00:30.000000Z</td></tr>
+            <tr><th>Tags</th><td>tls</td></tr>
+            <tr><th>References</th><td>-</td></tr>
+          </tbody>
+        </table>
+        <p>The endpoint negotiated TLSv1.0.</p>
+        <pre><code>{
+  &#34;protocol&#34;: &#34;TLSv1.0&#34;
+}</code></pre>
+      </article>
+      <h3>High (1)</h3>
+      <article class="finding">
+        <h4><span class="severity severity-high">high</span> Missing security header</h4>
+        <table>
+          <tbody>
+            <tr><th>Confidence</th><td>high</td></tr>
+            <tr><th>Module</th><td>active.headers</td></tr>
+            <tr><th>Type</th><td>headers.missing</td></tr>
+            <tr><th>Asset</th><td>example.com</td></tr>
+            <tr><th>First seen</th><td>2026-01-15T10:00:30.000000Z</td></tr>
+            <tr><th>Last seen</th><td>2026-01-15T10:00:30.000000Z</td></tr>
+            <tr><th>Tags</th><td>headers</td></tr>
+            <tr><th>References</th><td><code>https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP</code></td></tr>
+          </tbody>
+        </table>
+        <p>The response omits Content-Security-Policy.</p>
+        <pre><code>{
+  &#34;header&#34;: &#34;content-security-policy&#34;
+}</code></pre>
+      </article>
+    </section>
+
+    <section id="limitations">
+      <h2>Limitations</h2>
+      <ul>
+        <li>Reconnaissance results reflect only the modules and wordlists executed during the recorded scans; unrun checks may reveal additional assets or findings.</li>
+        <li>Passive and third-party sources can be stale or incomplete; absence of an asset is not proof of nonexistence.</li>
+        <li>Findings describe observations and potential issues; they are not proof of exploitability and should be validated by an authorized analyst.</li>
+        <li>Scope decisions and authorization apply to the workspace scope digest recorded at report time; historical scans retain their own scope digest.</li>
+      </ul>
+    </section>
+
+    <section id="tool-versions">
+      <h2>Tool Versions</h2>
+      <table>
+        <thead><tr><th>Tool</th><th>Version</th></tr></thead>
+        <tbody>
+          <tr><td>python</td><td>3.12.0</td></tr>
+          <tr><td>reconforge</td><td>0.1.0-test</td></tr>
+          <tr><td>report_schema</td><td>1</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="appendix">
+      <h2>Appendix</h2>
+      <table>
+        <tbody>
+          <tr><th>Redaction applied</th><td>yes</td></tr>
+          <tr><th>Max assets</th><td>10000</td></tr>
+          <tr><th>Max findings</th><td>5000</td></tr>
+          <tr><th>Truncated assets</th><td>no</td></tr>
+          <tr><th>Truncated findings</th><td>no</td></tr>
+        </tbody>
+      </table>
+      <ul>
+        <li>All dynamic text, mapping values, and URL query parameters pass through the report redaction pass before rendering.</li>
+        <li>CSV exports prefix formula-leading cells; HTML reports autoescape dynamic values and load no remote assets.</li>
+        <li>An asset is an observable entity; a finding is an observation or interpretation about an asset.</li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>

@@ -186,11 +186,12 @@ class RateLimitConfig:
 class StorageConfig:
     data_dir: str | None = None
     db_name: str = "reconforge.db"
+    retention_days: int | None = None
 
     @classmethod
     def from_mapping(cls, value: Any, path: str = "storage") -> StorageConfig:
         data = _mapping(value, path)
-        _unknown(data, {"data_dir", "db_name"}, path)
+        _unknown(data, {"data_dir", "db_name", "retention_days"}, path)
         db_name = _get_str(data, "db_name", "reconforge.db", path)
         if db_name is None:  # pragma: no cover - default is not None
             raise ConfigError(f"{path}.db_name is required")
@@ -199,7 +200,17 @@ class StorageConfig:
         if not db_name.endswith((".db", ".sqlite", ".sqlite3")):
             raise ConfigError(f"{path}.db_name must end with .db, .sqlite, or .sqlite3")
         data_dir = _get_str(data, "data_dir", None, path)
-        return cls(data_dir=data_dir, db_name=db_name)
+        retention_days = data.get("retention_days")
+        if retention_days is not None:
+            if isinstance(retention_days, bool) or not isinstance(retention_days, int):
+                raise ConfigError(f"{path}.retention_days must be an integer or null")
+            if not 1 <= retention_days <= 3650:
+                raise ConfigError(f"{path}.retention_days must be between 1 and 3650")
+        return cls(
+            data_dir=data_dir,
+            db_name=db_name,
+            retention_days=retention_days,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -389,6 +400,7 @@ class AppConfig:
             "storage": {
                 "data_dir": self.storage.data_dir,
                 "db_name": self.storage.db_name,
+                "retention_days": self.storage.retention_days,
             },
             "logging": {
                 "level": self.logging.level,

@@ -151,6 +151,7 @@ def test_env_overrides_are_typed_and_nested() -> None:
             "RECONFORGE_HTTP_RETRIES": "4",
             "RECONFORGE_GLOBAL_RPS": "3",
             "RECONFORGE_DB_NAME": "custom.db",
+            "RECONFORGE_STORAGE_RETENTION_DAYS": "14",
             "RECONFORGE_LOG_LEVEL": "debug",
             "RECONFORGE_PLUGINS_ENABLED": "true",
             "RECONFORGE_BROWSER_ENABLED": "yes",
@@ -166,7 +167,7 @@ def test_env_overrides_are_typed_and_nested() -> None:
         "offline": True,
         "http": {"timeout_s": 7.5, "retries": 4},
         "rate_limit": {"global_rps": 3.0},
-        "storage": {"db_name": "custom.db"},
+        "storage": {"db_name": "custom.db", "retention_days": 14},
         "logging": {"level": "debug"},
         "plugins": {"enabled": True},
         "browser": {"enabled": True, "width": 1024},
@@ -182,6 +183,19 @@ def test_env_overrides_ignore_empty_and_reject_bad_values() -> None:
         env_overrides({"RECONFORGE_HTTP_TIMEOUT_S": "soon"})
     with pytest.raises(ConfigError):
         env_overrides({"RECONFORGE_PLUGINS_ENABLED": "maybe"})
+
+
+def test_storage_retention_days_validation_and_round_trip() -> None:
+    config = AppConfig.from_mapping({"storage": {"retention_days": 30}})
+    assert config.storage.retention_days == 30
+    assert config.to_dict()["storage"]["retention_days"] == 30
+
+    assert (
+        AppConfig.from_mapping({"storage": {"retention_days": None}}).storage.retention_days is None
+    )
+    for invalid in (0, -1, 3651, True, "30", 2.5):
+        with pytest.raises(ConfigError):
+            AppConfig.from_mapping({"storage": {"retention_days": invalid}})
 
 
 def test_deep_merge_does_not_mutate_inputs() -> None:

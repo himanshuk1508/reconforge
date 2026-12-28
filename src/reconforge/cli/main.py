@@ -8,6 +8,7 @@ import typer
 
 from reconforge.cli.commands import config as config_commands
 from reconforge.cli.commands import doctor as doctor_commands
+from reconforge.cli.commands import report as report_commands
 from reconforge.cli.commands import scan as scan_commands
 from reconforge.cli.commands import version as version_commands
 from reconforge.cli.commands import workspace as workspace_commands
@@ -17,9 +18,10 @@ app = typer.Typer(
     name="reconforge",
     help=(
         "ReconForge - modular reconnaissance for authorized security testing.\n\n"
-        "Phase 1 provides environment, configuration, and scope foundations; "
-        "Phase 2 adds workspaces, storage, and the scan engine; Phase 3 adds "
-        "passive DNS, mail, certificate, archive, and registration modules."
+        "Includes environment and configuration checks, workspaces, storage, the "
+        "resumable scan engine, passive and active modules, OSINT and "
+        "vulnerability intelligence, versioned reports, scan comparison, and "
+        "retention cleanup."
     ),
     no_args_is_help=True,
     add_completion=False,
@@ -67,6 +69,7 @@ doctor_commands.register(app)
 config_commands.register(app)
 workspace_commands.register(app)
 scan_commands.register(app)
+report_commands.register(app)
 
 
 def main() -> None:

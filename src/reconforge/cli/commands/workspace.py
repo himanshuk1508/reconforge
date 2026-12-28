@@ -9,8 +9,8 @@ from rich.markup import escape
 
 from reconforge.cli.render import console, print_error, print_json, print_table
 from reconforge.cli.state import options_from, run_async, workspace_service
-from reconforge.core.errors import ReconForgeError, WorkspaceNotFound
-from reconforge.core.workspaces import Workspace
+from reconforge.core.errors import ReconForgeError, ValidationError, WorkspaceNotFound
+from reconforge.core.workspaces import CleanupOutcome, Workspace
 from reconforge.scope.models import load_scope_file
 
 workspace_app = typer.Typer(
@@ -247,6 +247,84 @@ def remove(
     console.print(f"[green]removed workspace[/green] {escape(slug)}")
     if not keep_files:
         console.print("workspace files were deleted")
+
+
+def _print_cleanup(outcome: CleanupOutcome) -> None:
+    plan = outcome.plan
+    mode = "preview" if plan.dry_run else "deleted"
+    console.print(
+        f"[bold]cleanup {mode}[/bold] for workspace {escape(plan.workspace_id)} "
+        f"(older than {plan.older_than_days} days)"
+    )
+    rows = [
+        ("cutoff", plan.cutoff.isoformat(timespec="seconds")),
+        ("scans", str(plan.scans)),
+        ("assets", str(plan.assets)),
+        ("findings", str(plan.findings)),
+        ("reports", str(plan.reports)),
+        ("cache entries", str(plan.cache_entries)),
+    ]
+    for label, value in rows:
+        console.print(f"  {label}: {escape(value)}")
+    if plan.dry_run:
+        console.print("preview only; re-run with --confirm to delete")
+    else:
+        console.print(f"removed report files: {len(outcome.removed_files)}")
+        if outcome.skipped_files:
+            console.print(f"skipped report files: {len(outcome.skipped_files)}")
+        console.print(f"vacuumed: {'yes' if outcome.vacuumed else 'no'}")
+
+
+@workspace_app.command("cleanup")
+def cleanup(
+    ctx: typer.Context,
+    slug: str | None = typer.Argument(None, help="Workspace slug; defaults to the current one."),
+    older_than_days: int | None = typer.Option(
+        None,
+        "--older-than-days",
+        help="Delete terminal scans, assets, findings, and reports older than this many days.",
+    ),
+    confirm: bool = typer.Option(
+        False,
+        "--confirm",
+        help="Apply the cleanup; without this flag only a preview is shown.",
+    ),
+    vacuum: bool = typer.Option(
+        False,
+        "--vacuum",
+        help="Run SQLite VACUUM after a confirmed cleanup.",
+    ),
+) -> None:
+    """Preview or apply retention cleanup for a workspace."""
+
+    options = options_from(ctx)
+    try:
+        loaded = options.load()
+        days = older_than_days
+        if days is None:
+            days = loaded.config.storage.retention_days
+        if days is None:
+            raise ValidationError(
+                "cleanup requires --older-than-days",
+                detail="or configure storage.retention_days",
+            )
+        with workspace_service(options) as service:
+            workspace = run_async(service.open(slug))
+            outcome = run_async(
+                service.cleanup(
+                    workspace.slug,
+                    older_than_days=days,
+                    confirm=confirm,
+                    vacuum=vacuum,
+                )
+            )
+    except ReconForgeError as exc:
+        raise _fail(exc, json_output=options.json_output) from exc
+
+    if options.json_output:
+        print_json({"ok": True, "cleanup": outcome.to_dict()})
+        return
+    _print_cleanup(outcome)
 
 
 def register(app: typer.Typer) -> None:

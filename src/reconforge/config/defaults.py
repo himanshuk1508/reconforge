@@ -30,6 +30,7 @@ ENV_OVERRIDES: dict[str, tuple[tuple[str, ...], type]] = {
     "RECONFORGE_BURST": (("rate_limit", "burst"), int),
     "RECONFORGE_MAX_CONCURRENCY": (("rate_limit", "max_concurrency"), int),
     "RECONFORGE_DB_NAME": (("storage", "db_name"), str),
+    "RECONFORGE_STORAGE_RETENTION_DAYS": (("storage", "retention_days"), int),
     "RECONFORGE_LOG_LEVEL": (("logging", "level"), str),
     "RECONFORGE_JSON_LOGS": (("logging", "json_logs"), bool),
     "RECONFORGE_TOOLS_ENABLED": (("tools", "enabled"), bool),

@@ -192,6 +192,12 @@ class AuditError(ReconForgeError):
     code = "audit.error"
 
 
+class ReportError(ReconForgeError):
+    """A report could not be built, rendered, written, or compared."""
+
+    code = "report.error"
+
+
 class PluginError(ReconForgeError):
     code = "plugin.error"
 

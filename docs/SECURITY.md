@@ -11,12 +11,14 @@ ReconForge itself.
 
 | Version | Status | Security support |
 | --- | --- | --- |
-| `0.1.x` (unreleased) | Development | Best effort during development |
+| `1.0.x` (pre-release) | Development | Best effort until `1.0.0` is tagged |
+| `0.1.x` | Unreleased development snapshot | Not supported |
 | `< 0.1` | Does not exist | Not applicable |
 
-No public release exists yet. This table will be updated at the first tagged
-release. Security fixes are applied to the latest release line; older lines may
-be asked to upgrade.
+No public release has been tagged yet. This table will be updated at the first
+tagged release. Security fixes are applied to the latest release line; older
+lines may be asked to upgrade. See [SECURITY_REVIEW.md](SECURITY_REVIEW.md) for
+the pre-1.0 review and its documented residual risks.
 
 ---
 
@@ -26,9 +28,11 @@ be asked to upgrade.
 
 Once the repository is hosted publicly, report vulnerabilities through the
 host's private security advisory mechanism (for example, GitHub Security
-Advisories). A dedicated contact address and PGP key will be published in this
-file before the `0.1.0` release. Until then, coordinate with the repository
-owner directly and privately.
+Advisories). No public hosting remote or dedicated security contact address is
+configured in this tree yet; the project owner must enable private vulnerability
+reporting and publish a contact address before tagging `1.0.0`. Until then,
+coordinate with the repository owner directly and privately rather than opening
+a public issue.
 
 Please include:
 
@@ -135,17 +139,22 @@ The CLI never infers "active" from a module name alone: the module declares
 - Redirects are followed manually: each hop is resolved and re-validated.
   Cross-origin redirects drop sensitive headers. HTTPS-to-HTTP downgrades are
   refused by default. Redirect count is capped.
-- Before connecting, resolved addresses are validated and pinned for the request
-  lifetime to defend against DNS rebinding. A second resolution cannot swap in a
-  forbidden address.
+- Before connecting, every resolved address is validated and the TCP connection
+  is pinned to one validated address literal for each hop while the logical URL
+  remains authoritative for `Host` and TLS SNI. A second DNS answer cannot swap
+  in a forbidden address (DNS rebinding).
 - Loopback, link-local, private, multicast, and reserved ranges are denied by
   default. `169.254.169.254` (cloud metadata) is always denied.
   Private ranges are permitted only in explicit lab mode
   (`allow_private_addresses: true`) and still require a matching CIDR.
-- External tools receive pre-filtered target lists, and their output is
-  re-validated before storage. Out-of-scope results are tagged, never scanned.
-- Every denial (plan-time, request-time, redirect, tool output) is audit-logged
-  with the reason and the offending value.
+- External tool adapters accept a fail-closed scope callback and discard
+  out-of-scope parsed records, reporting the count in the adapter result.
+- Plan-time target/scope denials (`scan.denied`) and missing authorization
+  (`authorization.denied`) are audit-logged with the reason. Runtime per-request
+  denials (redirect hops, DNS answers, method/port checks inside modules) raise
+  `ScopeViolation` and surface through module errors/results instead of separate
+  audit events in 1.0; out-of-scope external-tool records are counted in the
+  adapter result. This is a documented limitation.
 
 Failures are **fail-closed**: if scope cannot be determined (DNS failure,
 malformed URL, ambiguous suffix), the request is not sent.
@@ -169,12 +178,12 @@ before comparison.
 | Concurrency | 8 | Yes, bounded |
 | Connect/read timeout | 10 s | Yes |
 | Redirects | Manual, max 5 | Yes |
-| TLS verification | Enabled | Yes (explicit, audited) |
+| TLS verification | Enabled | Yes (`http.verify_tls`; disabling is an explicit operator choice and is not separately audit-logged) |
 | Private addresses | Denied | Lab mode only |
 | Response body cap | 10 MiB | Yes |
 | Subprocess timeout | Per-tool, default 300 s | Yes |
-| Crawl depth/pages | 2 / 500 | Yes |
-| Fuzz recursion | 3 levels / 50 directories / 5000 candidates | Yes |
+| Crawl depth/pages | 2 / 50 (hard cap 500 pages, depth 5) | Yes |
+| Fuzz recursion | 1 level / 10 directories / 500 candidates (hard caps 3 / 50 / 5000) | Yes |
 | Data retention | Keep until deleted; cleanup previews without confirmation | Yes (`storage.retention_days`, `workspace cleanup --confirm`) |
 | Telemetry | None | Not available |
 
@@ -185,14 +194,19 @@ defined in code. The `deep` profile still bounds rates and concurrency.
 
 ## 7. Data protection
 
-- Data directory: `0700`. SQLite database and audit files: `0600`.
+- Data directory: `0700`. On POSIX the main SQLite database and audit JSONL
+  file are created with `0600`; SQLite WAL/SHM sidecar files rely on the
+  `0700` data directory for protection. Workspace files are written `0600`.
 - Reports are written atomically with `0600` by default and never world-readable.
 - Scan data may contain sensitive customer information; operators must protect
   workspaces and reports like any other engagement artifact.
 - No telemetry, analytics, crash reporting, or phone-home behaviour exists or
   will be added.
-- Provider responses are cached with a TTL to reduce third-party exposure and
-  quota use; cached bodies are redacted and size-bounded.
+- Provider responses are cached locally in the workspace SQLite cache table with
+  a TTL to reduce third-party exposure and quota use. Cache keys are SHA-256
+  digests of method, URL, and credential-mode discriminator (never headers or
+  secret values); cached provider bodies are public-source data and are not
+  passed through report redaction.
 - Deleting a workspace removes its rows; file artifacts are removed only after
   explicit confirmation. Retention cleanup previews by default, deletes only with
   `--confirm`, never deletes audit records, and removes report files only when
@@ -205,16 +219,22 @@ defined in code. The `deep` profile still bounds rates and concurrency.
 
 ## 8. Secret handling
 
-- Secrets come from environment variables or an optional OS keyring. They are
+- Provider secrets are read from environment variables named by each provider's
+  `token_env` entry. There is no OS keyring integration in 1.0. Secrets are
   never accepted as command-line arguments (which leak via process listings and
   shell history).
-- Config files may reference environment variables; they must not contain raw
-  keys. `reconforge config validate` warns on likely secrets in files.
-- A redacting wrapper renders secrets as `***` in logs, config dumps, tracebacks,
-  and reports.
-- HTTP client logs redact `Authorization`, `Cookie`, `Set-Cookie`, and API-key
-  query parameters.
-- The audit log records that a credential was used, never its value.
+- Config files hold only environment-variable names, never raw provider tokens.
+  `reconforge config validate` validates structure and types; it does not scan
+  free-form configuration values for secret-shaped strings, so operators must
+  not place raw credentials in free-form fields. `reconforge config show` and
+  config dumps redact sensitive keys.
+- `Secret` values render as `***` in `str()`/`repr()`, audit records, and report
+  rendering redacts credential shapes. Arbitrary exception tracebacks are not a
+  general secret boundary; avoid embedding raw secrets in custom exception
+  messages.
+- Provider credential headers are not included in cache keys. There is no
+  separate audit event for provider credential use in 1.0; credential values
+  are never written to audit records or reports by ReconForge.
 - Tests use obvious dummy values and never real credentials.
 
 ---
@@ -223,11 +243,15 @@ defined in code. The `deep` profile still bounds rates and concurrency.
 
 - Operational logs are for humans; audit records are append-only JSONL plus
   database rows.
-- Audit events include: authorization confirmation, scope denial, redirect
-  rejection, DNS rebinding block, tool execution, plugin trust decision, config
-  change, report generation/comparison (`report.generated`, `report.compared`),
-  workspace cleanup previews/applies (`workspace.cleanup`), and workspace
-  deletion.
+- Audit events include: `workspace.created`, `workspace.selected`,
+  `workspace.scope_updated`, `workspace.deleted`, `workspace.cleanup`;
+  `scan.started`, `scan.resumed`, `scan.denied`, `scan.completed`;
+  `authorization.confirmed`, `authorization.denied`; `module.completed`,
+  `module.failed`, `module.cancelled`; `plugin.loaded`, `plugin.refused`;
+  `report.generated`, `report.compared`. General configuration-file changes are
+  not separately audited; workspace scope changes are (`workspace.scope_updated`).
+  Runtime redirect/DNS/method denials surface as module errors/results rather
+  than standalone audit events.
 - Records use UTC ISO-8601 timestamps, scan ID, actor (`local` unless a future
   multi-user mode exists), action, target, decision, and reason.
 - Logs never include response bodies, credentials, or full query strings for
@@ -243,14 +267,14 @@ defined in code. The `deep` profile still bounds rates and concurrency.
 ## 10. Subprocess and external tool safety
 
 - `shell=False` always; arguments are passed as arrays.
-- Binaries are resolved to absolute paths via the tool registry and
-  `shutil.which`; user-supplied binary paths are refused unless explicitly
-  configured.
+- Binaries are resolved by name via `shutil.which`; `ToolSpec` rejects binary
+  names containing path separators, so callers cannot pass an arbitrary binary
+  path. The operator's `PATH` remains part of the trusted environment.
 - Each invocation has a timeout, a bounded environment, a temporary working
   directory, and stdout/stderr size caps.
 - Cancellation terminates the process group, not just the parent.
-- Output is parsed as untrusted data: JSON schema checks, line-length caps,
-  no `eval`, no dynamic imports from output.
+- Output is parsed as untrusted data: JSON/XML shape checks, record and
+  byte-size caps, line-length caps, no `eval`, no dynamic imports from output.
 - Tool versions are probed and recorded. Unsupported versions produce a warning
   and, where parsing would be unsafe, skip the capability.
 - Tools are never bundled, downloaded, or auto-installed by ReconForge.
@@ -263,9 +287,12 @@ defined in code. The `deep` profile still bounds rates and concurrency.
   with a minimal environment, and caps each stream (4 MiB default, 64 KiB for
   version probes). Adapters in `integrations.adapters` validate targets and
   options, reject XML DTD/entity declarations, cap parsed records, skip
-  malformed records, and re-check parsed hosts with a fail-closed scope callback.
-  Missing or unsupported tools skip cleanly unless a caller explicitly requires
-  them.
+  malformed records including oversized numeric fields, and re-check parsed
+  hosts with a fail-closed scope callback. Missing or unsupported tools skip
+  cleanly unless a caller explicitly requires them. Built-in modules do not
+  invoke these adapters yet; they are exercised by `doctor --tools` detection
+  and exposed through `ExecutionContext.tools` to trusted plugins and callers.
+  Operator-supplied wordlist/template paths are trusted configuration.
 
 ---
 
@@ -313,9 +340,12 @@ defined in code. The `deep` profile still bounds rates and concurrency.
 - HTML reports autoescape all dynamic values with strict undefined handling and
   include a restrictive Content Security Policy meta tag (`default-src 'none'`
   with inline styles only). They contain no scripts and load no remote assets.
-- Markdown reports escape table-breaking characters and never embed raw HTML.
+- Markdown reports escape HTML/bracket syntax and table-breaking pipes, collapse
+  line breaks, and never emit raw HTML. Evidence JSON is rendered inside inline
+  code spans; backticks inside evidence are not additionally backslash-escaped,
+  which can affect Markdown formatting but cannot inject HTML or scripts.
 - CSV exports guard against formula injection by prefixing cells that begin with
-  `=`, `+`, `-`, `@`, tab, CR, LF, or leading-whitespace variants.
+  `=`, `+`, `-`, `@`, tab, CR, LF, or leading Unicode whitespace variants.
 - JSON report documents are schema-versioned (`kind` and `schema_version`) and
   rendered deterministically where no generation timestamp applies (comparisons
   omit `generated_at` entirely).
@@ -331,7 +361,8 @@ defined in code. The `deep` profile still bounds rates and concurrency.
 
 - Response bodies, headers, redirects, DNS answers, tool output, wordlists, and
   crawl queues are all bounded.
-- Parsers have depth and size limits; decompression is bounded (zip-bomb guard).
+- Parsers have depth, record, and byte-size limits; HTTPX-decoded response bodies
+  are counted against `http.max_response_bytes` as chunks are read.
 - Rate limits apply globally and per host; retries use backoff with jitter.
 - Scans are cancellable; a second interrupt exits immediately.
 - Provider quota exhaustion degrades to partial results, never an infinite
@@ -349,7 +380,7 @@ Before every engagement:
 3. Review the selected profile and request rate; start conservative.
 4. Store workspaces and reports in an encrypted location when handling client
    data.
-5. Do not enable plugins or `--insecure-tls` without a documented reason.
+5. Do not enable plugins or disable `http.verify_tls` without a documented reason.
 6. Review reports before delivery; automated findings can be wrong.
 
 ReconForge cannot verify that you are authorized. It can only help you stay

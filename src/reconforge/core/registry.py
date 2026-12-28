@@ -50,14 +50,15 @@ class ModuleRegistry:
         return isinstance(slug, str) and slug in self._modules
 
 
-def default_registry() -> ModuleRegistry:
-    """Return a registry populated with every built-in module.
+def default_registry(extra_modules: Iterable[ModuleClass] = ()) -> ModuleRegistry:
+    """Return a registry populated with built-ins plus trusted plugin modules.
 
     The import lives inside the function so importing ``core.registry`` never
     pulls in the module implementations, which keeps the dependency direction
-    ``core -> modules`` one-way at import time.
+    ``core -> modules`` one-way at import time. Plugin loading and trust checks
+    happen before modules reach this function.
     """
 
     from reconforge.modules.builtins import BUILTIN_MODULES
 
-    return ModuleRegistry(BUILTIN_MODULES)
+    return ModuleRegistry((*BUILTIN_MODULES, *extra_modules))

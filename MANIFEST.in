@@ -1,0 +1,5 @@
+include LICENSE
+include README.md
+include AGENTS.md
+recursive-include docs *.md *.1
+recursive-include packaging *

@@ -8,6 +8,7 @@ from typing import Protocol
 
 from reconforge.config.schema import AppConfig
 from reconforge.core.cancellation import CancellationToken
+from reconforge.integrations.tools import ToolRunner
 from reconforge.models.assets import Asset
 from reconforge.models.findings import Finding
 from reconforge.net.browser import Browser, NoBrowser
@@ -47,6 +48,7 @@ class ExecutionContext:
     tcp: TcpConnector = field(default_factory=TcpConnector)
     tls: TlsInspector = field(default_factory=TlsInspector)
     browser: Browser = field(default_factory=NoBrowser)
+    tools: ToolRunner = field(default_factory=ToolRunner)
     known_assets: tuple[Asset, ...] = ()
     workspace: str | None = None
     scan_id: str | None = None

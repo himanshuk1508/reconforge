@@ -27,6 +27,7 @@ from reconforge.core.errors import (
 from reconforge.core.profiles import Profile, resolve_profile
 from reconforge.core.registry import ModuleRegistry, default_registry
 from reconforge.core.workspaces import Workspace, WorkspaceService
+from reconforge.integrations.adapters import default_tool_runner
 from reconforge.models.assets import normalize_host
 from reconforge.models.enums import ScanStatus
 from reconforge.net.browser_impl import build_browser
@@ -35,6 +36,7 @@ from reconforge.net.dns import DnsAddressResolver, DnsRecordClient
 from reconforge.net.ports import TcpConnector
 from reconforge.net.ratelimit import HostRateLimiter
 from reconforge.net.tls import TlsInspector
+from reconforge.plugins.loader import PluginLoadResult, load_plugins
 from reconforge.providers.cache import StorageProviderCache
 from reconforge.providers.http import build_provider_client
 from reconforge.providers.runtime import ProviderRuntime
@@ -82,6 +84,33 @@ def _selected_profile(
         categories=(),
         requires_authorization=requires_authorization,
     )
+
+
+async def _record_plugin_audit(
+    storage: Storage,
+    workspace: Workspace,
+    result: PluginLoadResult,
+) -> None:
+    """Record every plugin trust decision for the workspace audit trail."""
+
+    for plugin in result.loaded:
+        await storage.record_audit(
+            "plugin.loaded",
+            workspace_id=workspace.id,
+            target=plugin.name,
+            decision="allow",
+            reason=plugin.reason,
+            detail=plugin.audit_detail(),
+        )
+    for refusal in result.refused:
+        await storage.record_audit(
+            "plugin.refused",
+            workspace_id=workspace.id,
+            target=refusal.name,
+            decision="deny",
+            reason=refusal.reason,
+            detail=refusal.to_dict(),
+        )
 
 
 async def _resume_workspace(
@@ -153,6 +182,7 @@ async def _execution_context(
             width=config.browser.width,
             height=config.browser.height,
         ),
+        tools=default_tool_runner(),
         providers=ProviderRuntime(
             http=provider_http,
             cache=StorageProviderCache(storage),
@@ -223,6 +253,14 @@ def scan(
         "--resume",
         help="Resume an interrupted scan by its scan id.",
     ),
+    allow_plugins: list[str] = typer.Option(
+        [],
+        "--allow-plugin",
+        help=(
+            "Trust an installed plugin entry point or package for this run. "
+            "Repeat for several plugins."
+        ),
+    ),
 ) -> None:
     """Run a profile inside the selected workspace and persist the results."""
 
@@ -240,19 +278,28 @@ def scan(
     try:
         loaded = options.load()
         registry = default_registry()
-        profile_name = profile or loaded.config.profile
-        selected = _selected_profile(
-            profile_name,
-            base_dir=loaded.paths.config_dir,
-            modules=modules,
-            registry=registry,
+        plugin_result = load_plugins(
+            loaded.config.plugins,
+            allow=allow_plugins,
+            existing_slugs=tuple(module.slug for module in registry.all()),
         )
+        for plugin in plugin_result.loaded:
+            registry.register(plugin.module_class)
 
         with workspace_service(options) as service:
             workspace = (
                 run_async(_resume_workspace(service, resume, explicit_slug=options.workspace_slug))
                 if resume is not None
                 else run_async(service.open(options.workspace_slug))
+            )
+            run_async(_record_plugin_audit(service.storage, workspace, plugin_result))
+            plugin_result.raise_for_requested()
+            profile_name = profile or loaded.config.profile
+            selected = _selected_profile(
+                profile_name,
+                base_dir=loaded.paths.config_dir,
+                modules=modules,
+                registry=registry,
             )
             normalized_target = normalize_host(target) if target is not None else None
 

@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import importlib.metadata
 import platform
-import shutil
 import sqlite3
 import sys
 from dataclasses import dataclass
@@ -20,19 +19,16 @@ from reconforge.cli.state import options_from
 from reconforge.config.loader import LoadedConfig
 from reconforge.core.errors import EXIT_ERROR, ReconForgeError
 from reconforge.core.text import strip_control
+from reconforge.integrations.adapters import ADAPTERS, ToolAdapter, tool_specs
+from reconforge.integrations.tools import (
+    ToolAvailability,
+    ToolAvailabilityStatus,
+    ToolRunner,
+    format_version,
+)
 from reconforge.net.dns import DnsAddressResolver
 
 CheckStatus = Literal["ok", "info", "warn", "fail"]
-
-_OPTIONAL_TOOLS = (
-    "subfinder",
-    "amass",
-    "httpx",
-    "nmap",
-    "naabu",
-    "ffuf",
-    "nuclei",
-)
 
 _DEPENDENCIES = (
     "typer",
@@ -47,10 +43,39 @@ _DEPENDENCIES = (
 
 
 @dataclass(frozen=True, slots=True)
+class DoctorTool:
+    """One row of the optional-tool capability matrix."""
+
+    name: str
+    title: str
+    binary: str
+    status: str
+    path: str | None
+    version: str | None
+    min_version: str
+    capabilities: tuple[str, ...]
+    detail: str
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "name": self.name,
+            "title": self.title,
+            "binary": self.binary,
+            "status": self.status,
+            "path": self.path,
+            "version": self.version,
+            "min_version": self.min_version,
+            "capabilities": list(self.capabilities),
+            "detail": self.detail,
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class DoctorCheck:
     name: str
     status: CheckStatus
     detail: str
+    tools: tuple[DoctorTool, ...] = ()
 
 
 async def _probe_network() -> str:
@@ -58,6 +83,34 @@ async def _probe_network() -> str:
     addresses = await resolver.resolve("example.com")
     shown = ", ".join(str(address) for address in addresses[:2])
     return f"resolved example.com to {shown}"
+
+
+async def _probe_tools(adapters: tuple[ToolAdapter, ...]) -> tuple[ToolAvailability, ...]:
+    runner = ToolRunner(tool_specs())
+    return tuple(await asyncio.gather(*(runner.detect(adapter.spec) for adapter in adapters)))
+
+
+def _tool_rows(
+    adapters: tuple[ToolAdapter, ...],
+    availabilities: tuple[ToolAvailability, ...],
+) -> tuple[DoctorTool, ...]:
+    rows: list[DoctorTool] = []
+    for adapter, availability in zip(adapters, availabilities, strict=True):
+        spec = availability.spec
+        rows.append(
+            DoctorTool(
+                name=adapter.name,
+                title=adapter.title,
+                binary=spec.binary,
+                status=availability.status.value,
+                path=availability.path,
+                version=availability.version_text,
+                min_version=format_version(spec.min_version) or "0",
+                capabilities=tuple(sorted(spec.capabilities)),
+                detail=availability.detail,
+            )
+        )
+    return tuple(rows)
 
 
 def run_checks(
@@ -138,13 +191,28 @@ def run_checks(
             checks.append(DoctorCheck("directories", "fail", str(exc)))
 
     if include_tools:
-        found = [tool for tool in _OPTIONAL_TOOLS if shutil.which(tool)]
-        missing = [tool for tool in _OPTIONAL_TOOLS if tool not in found]
-        status: CheckStatus = "ok" if not missing else "info"
-        detail = f"{len(found)}/{len(_OPTIONAL_TOOLS)} optional tools found"
+        adapters = tuple(ADAPTERS)
+        availabilities = asyncio.run(_probe_tools(adapters))
+        rows = _tool_rows(adapters, availabilities)
+        found = [row for row in rows if row.path is not None]
+        missing = [row.name for row in rows if row.path is None]
+        degraded = [
+            row.name
+            for row in rows
+            if row.path is not None and row.status != ToolAvailabilityStatus.AVAILABLE.value
+        ]
+        if missing:
+            status: CheckStatus = "info"
+        elif degraded:
+            status = "warn"
+        else:
+            status = "ok"
+        detail = f"{len(found)}/{len(rows)} optional tools found"
         if missing:
             detail += f"; missing: {', '.join(missing)}"
-        checks.append(DoctorCheck("external tools", status, detail))
+        if degraded:
+            detail += f"; {len(degraded)} version probe issue(s)"
+        checks.append(DoctorCheck("external tools", status, detail, tools=rows))
 
     if check_network:
         try:
@@ -159,19 +227,17 @@ def run_checks(
 def _render(checks: list[DoctorCheck], *, json_output: bool) -> bool:
     failed = any(check.status == "fail" for check in checks)
     if json_output:
-        print_json(
-            {
-                "ok": not failed,
-                "checks": [
-                    {
-                        "name": check.name,
-                        "status": check.status,
-                        "detail": check.detail,
-                    }
-                    for check in checks
-                ],
+        payload_checks: list[dict[str, object]] = []
+        for check in checks:
+            item: dict[str, object] = {
+                "name": check.name,
+                "status": check.status,
+                "detail": check.detail,
             }
-        )
+            if check.tools:
+                item["tools"] = [tool.to_dict() for tool in check.tools]
+            payload_checks.append(item)
+        print_json({"ok": not failed, "checks": payload_checks})
         return not failed
 
     table = Table(title="ReconForge doctor", header_style="bold")
@@ -187,6 +253,33 @@ def _render(checks: list[DoctorCheck], *, json_output: bool) -> bool:
             strip_control(check.detail),
         )
     Console().print(table)
+
+    tool_rows = [tool for check in checks for tool in check.tools]
+    if tool_rows:
+        tool_table = Table(title="External tool capabilities", header_style="bold")
+        tool_table.add_column("Tool")
+        tool_table.add_column("Status")
+        tool_table.add_column("Version")
+        tool_table.add_column("Required")
+        tool_table.add_column("Path", overflow="fold")
+        tool_table.add_column("Capabilities", overflow="fold")
+        tool_colors = {
+            "available": "green",
+            "missing": "dim",
+            "unsupported": "yellow",
+            "error": "yellow",
+        }
+        for tool in tool_rows:
+            color = tool_colors.get(tool.status, "dim")
+            tool_table.add_row(
+                strip_control(f"{tool.title} ({tool.name})"),
+                f"[{color}]{strip_control(tool.status)}[/{color}]",
+                strip_control(tool.version or "-"),
+                strip_control(tool.min_version),
+                strip_control(tool.path or "-"),
+                strip_control(", ".join(tool.capabilities)),
+            )
+        Console().print(tool_table)
     return not failed
 
 
@@ -198,7 +291,7 @@ def register(app: typer.Typer) -> None:
             False, "--network", help="Run an external DNS reachability probe."
         ),
         tools: bool = typer.Option(
-            True, "--tools/--no-tools", help="Detect optional external tools."
+            True, "--tools/--no-tools", help="Detect optional external tools and versions."
         ),
     ) -> None:
         """Check Python, dependencies, configuration, paths, and tools."""
@@ -223,4 +316,4 @@ def register(app: typer.Typer) -> None:
             raise typer.Exit(EXIT_ERROR)
 
 
-__all__ = ["DoctorCheck", "run_checks"]
+__all__ = ["DoctorCheck", "DoctorTool", "run_checks"]

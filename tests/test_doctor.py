@@ -12,6 +12,7 @@ from reconforge.cli.commands import doctor as doctor_module
 from reconforge.cli.commands.doctor import DoctorCheck, run_checks
 from reconforge.config.loader import AppPaths, LoadedConfig
 from reconforge.config.schema import AppConfig
+from reconforge.integrations.tools import clear_detection_cache
 
 
 def _loaded(tmp_path: Path) -> LoadedConfig:
@@ -102,6 +103,35 @@ def test_run_checks_optional_tools(monkeypatch: pytest.MonkeyPatch) -> None:
     assert checks["external tools"].status == "info"
     assert "1/" in checks["external tools"].detail
     assert "nmap" not in checks["external tools"].detail
+
+
+def test_run_checks_tool_matrix_lists_every_adapter(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clear_detection_cache()
+    try:
+        monkeypatch.setattr(shutil, "which", lambda name: None)
+        checks = {
+            check.name: check
+            for check in run_checks(None, "bad", include_tools=True, check_network=False)
+        }
+    finally:
+        clear_detection_cache()
+    tool_check = checks["external tools"]
+    assert tool_check.status == "info"
+    assert len(tool_check.tools) == 7
+    assert [tool.name for tool in tool_check.tools] == [
+        "subfinder",
+        "amass",
+        "httpx",
+        "nmap",
+        "naabu",
+        "ffuf",
+        "nuclei",
+    ]
+    assert all(tool.status == "missing" for tool in tool_check.tools)
+    assert all(tool.min_version for tool in tool_check.tools)
+    assert all(tool.capabilities for tool in tool_check.tools)
 
 
 async def _fake_probe() -> str:

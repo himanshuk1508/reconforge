@@ -1,0 +1,201 @@
+.TH RECONFORGE 1 "2026-12-28" "reconforge 0.1.0" "User Commands"
+.SH NAME
+reconforge \- modular reconnaissance framework for authorized security testing
+.SH SYNOPSIS
+.B reconforge
+[\fIGLOBAL OPTIONS\fR]
+.I COMMAND
+[\fICOMMAND OPTIONS\fR]
+.SH DESCRIPTION
+.B reconforge
+is a modular, asynchronous command-line reconnaissance framework for Linux.
+It provides passive and active reconnaissance, subdomain enumeration, OSINT,
+content discovery, vulnerability intelligence, versioned reporting, scan
+comparison, and retention cleanup. Work is performed inside workspaces whose
+scope and authorization are enforced before active requests are sent.
+.PP
+ReconForge is intended only for systems you own or are explicitly authorized
+to test. Scope enforcement is a safety aid, not a substitute for written
+authorization.
+.SH GLOBAL OPTIONS
+Global options must appear before the subcommand.
+.TP
+.BR \-c ", " \-\-config " " \fIPATH\fR
+Path to a YAML configuration file. The
+.B RECONFORGE_CONFIG
+environment variable provides the default.
+.TP
+.BR \-w ", " \-\-workspace " " \fISLUG\fR
+Workspace slug to use for this invocation.
+.TP
+.B \-\-json
+Emit machine-readable JSON on stdout.
+.TP
+.BR \-v ", " \-\-verbose
+Enable debug logging on stderr.
+.TP
+.B \-\-debug
+Enable verbose tracebacks and debug logging.
+.TP
+.B \-\-offline
+Disable network operations for this invocation.
+.SH COMMANDS
+.TP
+.B version
+Print version and build information.
+.TP
+.B doctor
+Check Python, SQLite, dependencies, configuration, data directories, and
+optional external tools. Use
+.B \-\-no\-tools
+to skip tool probing and
+.B \-\-network
+to run one opt-in DNS reachability probe.
+.TP
+.B config show
+Print the merged configuration with sensitive values redacted. Accepts
+.BR \-\-format " " yaml|json \fR.
+.TP
+.B config validate
+Validate the merged configuration and report its profile and contributing
+sources.
+.TP
+.B config paths
+Print resolved configuration, data, database, cache, state, and log paths.
+.TP
+.B workspace create \fINAME\fR \-\-scope \fISCOPE.yml\fR
+Create a workspace from a scope policy file. Supports
+.BR \-\-slug ", " \-\-authorization\-ref ", " \-\-use ", and " \-\-no\-use \fR.
+.TP
+.B workspace list
+List workspaces known to the local database.
+.TP
+.B workspace show [\fISLUG\fR]
+Show a workspace and its scope.
+.TP
+.B workspace current
+Print the selected workspace.
+.TP
+.B workspace use \fISLUG\fR
+Select the workspace used when
+.B \-\-workspace
+is omitted.
+.TP
+.B workspace update \fISLUG\fR \-\-scope \fISCOPE.yml\fR
+Replace a workspace scope after an explicit, audited review.
+.TP
+.B workspace remove \fISLUG\fR
+Remove a terminal workspace from the local index.
+.TP
+.B workspace cleanup
+Preview or delete terminal scans, stale assets, findings, reports, and cache
+rows. Deletion requires
+.BR \-\-confirm .
+Report-file removal is confined to the workspace reports directory, audit
+records are never deleted, and
+.B \-\-vacuum
+is opt-in.
+.TP
+.B scan \fITARGET\fR
+Run a profile or selected modules against a target and persist results.
+Options:
+.BR \-\-profile ", " \-p " " \fINAME|PATH\fR,
+.BR \-\-module ", " \-m " " \fISLUG\fR
+(repeatable),
+.BR \-\-authorized ,
+.BR \-\-resume " " \fISCAN_ID\fR,
+and
+.BR \-\-allow\-plugin " " \fINAME\fR
+(repeatable, trusts an installed plugin for this run).
+.TP
+.B report generate
+Render the latest or a named scan as JSON, Markdown, self-contained HTML, or
+CSV. Supports
+.BR \-\-format ", " \-\-output ", " \-\-scan\-id ", " \-\-max\-assets ,
+.BR \-\-max\-findings ", and " \-\-force .
+.TP
+.B report compare
+Compare two scans and emit deterministic JSON or Markdown. Supports
+.BR \-\-baseline ", " \-\-current ", " \-\-format ", " \-\-output ,
+and
+.BR \-\-force .
+.SH FILES
+.TP
+.I ${XDG_CONFIG_HOME:-~/.config}/reconforge/config.yml
+User configuration file.
+.TP
+.I ${XDG_DATA_HOME:-~/.local/share}/reconforge/
+Workspace metadata, documents, reports, and the SQLite database.
+.TP
+.I ${XDG_STATE_HOME:-~/.local/state}/reconforge/
+Logs and the append-only audit log.
+.SH ENVIRONMENT
+.TP
+.B RECONFORGE_CONFIG
+Default configuration file path.
+.TP
+.B RECONFORGE_DATA_DIR
+Override the data directory.
+.TP
+.B RECONFORGE_OFFLINE
+Disable network operations when set to a true value.
+.PP
+Provider tokens are read only from the environment variable names configured
+under
+.BR providers.*.token_env .
+Secrets are never stored in the repository or configuration file.
+.SH EXIT STATUS
+.TP
+.B 0
+Success.
+.TP
+.B 1
+General error or a failed check.
+.TP
+.B 2
+Usage or configuration error.
+.TP
+.B 3
+Scope denial.
+.TP
+.B 4
+Partial scan results were saved.
+.TP
+.B 130
+Interrupted by the operator.
+.SH EXAMPLES
+.PP
+Inspect the environment and optional external tools:
+.PP
+.RS
+.nf
+reconforge doctor --tools
+.fi
+.RE
+.PP
+Create a workspace and run a passive scan:
+.PP
+.RS
+.nf
+reconforge workspace create "Acme Lab" --scope scope.yml
+reconforge scan example.com --module passive.dns
+.fi
+.RE
+.PP
+Generate a self-contained HTML report:
+.PP
+.RS
+.nf
+reconforge report generate --format html --output report.html
+.fi
+.RE
+.SH SEE ALSO
+Documentation under
+.I docs/
+in the ReconForge source distribution, including
+.IR CLI.md ,
+.IR CONFIGURATION.md ,
+.IR SECURITY.md ,
+.IR PLUGINS.md ,
+and
+.IR PACKAGING.md .

@@ -130,22 +130,30 @@ repository owner rather than opened as public issues.
 | CLI, configuration, module catalogue, plugin docs | [CLI.md](CLI.md), [CONFIGURATION.md](CONFIGURATION.md), [MODULES.md](MODULES.md), [PLUGINS.md](PLUGINS.md) | Verified |
 | Worked lab walkthrough | [LAB_WALKTHROUGH.md](LAB_WALKTHROUGH.md), `examples/lab/`, `tests/test_lab_examples.py`; executed on WSL Ubuntu Python 3.12.16 | Verified |
 | Security review (scope, subprocess, report output) | [SECURITY_REVIEW.md](SECURITY_REVIEW.md); SR-01..SR-04 fixed with regression tests | Verified; residual risks documented |
-| Performance benchmarks | [PERFORMANCE.md](PERFORMANCE.md), `scripts/benchmark.py`, `tests/test_benchmark.py`; WSL Ubuntu Python 3.12.16 | Verified |
+| Performance benchmarks | [PERFORMANCE.md](PERFORMANCE.md), `scripts/benchmark.py`, `tests/test_benchmark.py`; WSL Ubuntu Python 3.12.16 (benchmark runtime reported pre-release version string `0.1.0`; same public code paths) | Verified |
 | Clean-install verification script | `scripts/verify_install.sh`, [INSTALL_VERIFICATION.md](INSTALL_VERIFICATION.md); pre-release checkout on Ubuntu WSL | Verified |
-| Ubuntu install verification (venv and pipx) | [INSTALL_VERIFICATION.md](INSTALL_VERIFICATION.md) | Verified on pre-release tree; final artifact re-run pending |
+| Final release gates | WSL Ubuntu 26.04.1, CPython `3.12.16`: `ruff check .`, `ruff format --check .` (214 files), `mypy src` (139 files), `pytest -q -m "not network and not external_tool"` -> `950 passed, 1 deselected` | Verified |
+| Final `1.0.0` version bump and documentation | `pyproject.toml` (`1.0.0`, classifier `Development Status :: 5 - Production/Stable`), `src/reconforge/__init__.py` fallback, `packaging/man/reconforge.1`, plugin example, CLI doc example, README/AGENTS/ROADMAP; clean installs report `ReconForge 1.0.0` | Verified |
+| Wheel and source distribution build | `python -m build` (build `1.6.1`, setuptools `84.2.1`): `dist/reconforge-1.0.0-py3-none-any.whl` (363,629 bytes) and `dist/reconforge-1.0.0.tar.gz` (568,085 bytes); sdist inspected to include docs, scripts, examples/lab, tests, and man page | Verified |
+| Ubuntu install verification (venv and pipx) | [INSTALL_VERIFICATION.md](INSTALL_VERIFICATION.md); pre-release checkout plus final `1.0.0` wheel and sdist, each `scripts/verify_install.sh both` -> `installation verification passed (both)` with pipx `1.22.0`, CPython `3.12.16` | Verified |
+| Final release artifact install verification | `PACKAGE_SPEC=dist/reconforge-1.0.0-py3-none-any.whl` and `PACKAGE_SPEC=dist/reconforge-1.0.0.tar.gz` via `scripts/verify_install.sh both`; clean venv and isolated pipx checks passed for both (`ReconForge 1.0.0`, `doctor --no-tools`, package data, workspace and report smoke checks) | Verified on Ubuntu WSL; see [INSTALL_VERIFICATION.md](INSTALL_VERIFICATION.md) |
+| SBOM generation for release artifacts | Clean runtime-only venv with the `1.0.0` wheel and dependencies; `scripts/sbom.py --package reconforge --output dist/reconforge-1.0.0.cdx.json` wrote CycloneDX `1.5` JSON (12,980 bytes; `reconforge@1.0.0` application plus 30 runtime components; no missing-dependency stderr warnings; serial `urn:uuid:ff80397e-2d99-5133-97e0-7cf1a9b3d9bb`) | Verified |
+| Checksum manifest for release artifacts | `scripts/checksums.py dist` wrote 3 entries (wheel, SBOM, sdist); `scripts/checksums.py dist --check` verified 3 files; `(cd dist && sha256sum -c SHA256SUMS)` reported `OK` for all three | Verified |
+| Changelog and contribution guide | [CHANGELOG.md](../CHANGELOG.md), [CONTRIBUTING.md](../CONTRIBUTING.md) | Verified |
+| Issue templates and PR template | `.github/ISSUE_TEMPLATE/`, `.github/PULL_REQUEST_TEMPLATE.md` | Verified |
 | Kali install verification (venv and pipx) | Not available in development environment | **Pending** |
 | Debian install verification (venv and pipx) | Not available in development environment | **Pending** |
 | Parrot OS install verification (venv and pipx) | Not available in development environment | **Pending** |
-| Final `1.0.0` version bump and documentation | `pyproject.toml`, `src/reconforge/__init__.py`, man page, README/AGENTS/ROADMAP | **Pending** |
-| Wheel and source distribution build | `python -m build` | **Pending** |
-| Final release artifact install verification | `scripts/verify_install.sh` with built wheel and sdist | **Pending** |
-| SBOM generation for release artifacts | `scripts/sbom.py --output dist/reconforge-1.0.0.cdx.json` | **Pending** |
-| Checksum manifest for release artifacts | `scripts/checksums.py dist`, `--check`, `sha256sum -c` | **Pending** |
-| Changelog and contribution guide | [CHANGELOG.md](../CHANGELOG.md), [CONTRIBUTING.md](../CONTRIBUTING.md) | Verified |
-| Issue templates and PR template | `.github/ISSUE_TEMPLATE/`, `.github/PULL_REQUEST_TEMPLATE.md` | Verified |
 | Private security-reporting channel enabled | Hosting repository settings and published advisory URL | **Pending** (no hosting remote/settings in development environment) |
 | Signed release tag `v1.0.0` | `git tag -s v1.0.0`, `git verify-tag v1.0.0` | **Pending** (maintainer signing key and hosting remote required) |
 | Release checklist sign-off | Maintainer review of this table and all evidence | **Pending** |
+
+> Artifact, SBOM, and checksum evidence above was produced from the `1.0.0`
+> release-preparation tree. Because `docs/` and the release scripts are included
+> in the source distribution, rerun `python -m build`, regenerate the SBOM and
+> `SHA256SUMS`, and rerun `scripts/verify_install.sh both` for the wheel and
+> source distribution after any final package-content commit before creating the
+> signed tag.
 
 ## Maintainer sign-off
 

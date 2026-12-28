@@ -58,7 +58,7 @@ on that distribution.
 
 | Distribution | Environment tested | Clean venv | pipx | Status | Evidence |
 | --- | --- | --- | --- | --- | --- |
-| Ubuntu | Ubuntu 26.04.1 LTS on WSL2 (kernel `6.18.58.1-microsoft-standard-WSL2`), CPython `3.12.16` (uv-managed), pip `26.2.2`, pipx `1.22.0` | Pass | Pass | **Verified 2026-12-28** | `scripts/verify_install.sh both` -> `installation verification passed (both)` |
+| Ubuntu | Ubuntu 26.04.1 LTS on WSL2 (kernel `6.18.58.1-microsoft-standard-WSL2`), CPython `3.12.16` (uv-managed), pip `26.2.2`, pipx `1.22.0` | Pass | Pass | **Verified 2026-12-28** | Pre-release checkout and final `1.0.0` wheel and sdist: `scripts/verify_install.sh both` -> `installation verification passed (both)` |
 | Kali Linux | Not available in the development environment | Not run | Not run | **Pending** | Run the procedure below on Kali and record the result. |
 | Debian | Not available in the development environment | Not run | Not run | **Pending** | Run the procedure below on Debian and record the result. |
 | Parrot OS | Not available in the development environment | Not run | Not run | **Pending** | Run the procedure below on Parrot OS and record the result. |
@@ -71,8 +71,44 @@ Notes on the Ubuntu row:
 - System `python3` in that environment is `3.14.4`; the verification was run
   with `PYTHON` pointed at a CPython `3.12.16` interpreter (the project minimum
   is 3.12). The resulting clean venv and pipx installation used Python 3.12.16.
-- The verified run happened on the pre-release tree; rerun the same script on
-  the final `1.0.0` artifacts before tagging (see [RELEASE.md](RELEASE.md)).
+- A pre-release run verified the checkout earlier on 2026-12-28. The final
+  `1.0.0` artifacts were then built and verified separately; see the evidence
+  below. Because the source distribution includes documentation and release
+  scripts, rebuild and rerun the check after any final package-content change
+  before tagging (see [RELEASE.md](RELEASE.md)).
+
+### Final 1.0.0 artifact evidence (2026-12-28)
+
+Built from the release-preparation tree with `python -m build` (build `1.6.1`,
+setuptools `84.2.1`) under CPython `3.12.16` on Ubuntu 26.04.1 LTS WSL2:
+
+- `dist/reconforge-1.0.0-py3-none-any.whl` (363,629 bytes) — wheel metadata
+  reports `Version: 1.0.0`, `License-Expression: Apache-2.0`, and classifier
+  `Development Status :: 5 - Production/Stable`.
+- `dist/reconforge-1.0.0.tar.gz` (568,085 bytes) — sdist includes the release
+  docs, scripts, lab examples, tests, man page, and `1.0.0` version metadata.
+
+Commands run from the repository root with `pipx 1.22.0` available on `PATH` and
+`PYTHON` set to the uv-managed CPython `3.12.16` interpreter:
+
+```bash
+PACKAGE_SPEC=/mnt/e/ReconForge/dist/reconforge-1.0.0-py3-none-any.whl \
+  scripts/verify_install.sh both
+# -> venv: ReconForge 1.0.0 ... [venv] ok
+# -> pipx: ReconForge 1.0.0 ... [pipx] ok
+# -> installation verification passed (both)
+
+PACKAGE_SPEC=/mnt/e/ReconForge/dist/reconforge-1.0.0.tar.gz \
+  scripts/verify_install.sh both
+# -> venv: ReconForge 1.0.0 ... [venv] ok
+# -> pipx: ReconForge 1.0.0 ... [pipx] ok
+# -> installation verification passed (both)
+```
+
+Both artifacts passed clean virtual-environment and isolated-pipx checks,
+including `version`, `--json version` against installed metadata,
+`doctor --no-tools`, bundled migrations/template/wordlist, workspace creation,
+and HTML/JSON report generation.
 
 ## Procedure for each distribution
 

@@ -82,11 +82,11 @@ Notes on the Ubuntu row:
 Built from the release-preparation tree with `python -m build` (build `1.6.1`,
 setuptools `84.2.1`) under CPython `3.12.16` on Ubuntu 26.04.1 LTS WSL2:
 
-- `dist/reconforge-1.0.0-py3-none-any.whl` (363,629 bytes) — wheel metadata
-  reports `Version: 1.0.0`, `License-Expression: Apache-2.0`, and classifier
+- `dist/reconforge-1.0.0-py3-none-any.whl` — wheel metadata reports
+  `Version: 1.0.0`, `License-Expression: Apache-2.0`, and classifier
   `Development Status :: 5 - Production/Stable`.
-- `dist/reconforge-1.0.0.tar.gz` (568,085 bytes) — sdist includes the release
-  docs, scripts, lab examples, tests, man page, and `1.0.0` version metadata.
+- `dist/reconforge-1.0.0.tar.gz` — sdist includes the release docs, scripts, lab
+  examples, tests, man page, and `1.0.0` version metadata.
 
 Commands run from the repository root with `pipx 1.22.0` available on `PATH` and
 `PYTHON` set to the uv-managed CPython `3.12.16` interpreter:

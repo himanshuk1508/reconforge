@@ -134,10 +134,10 @@ repository owner rather than opened as public issues.
 | Clean-install verification script | `scripts/verify_install.sh`, [INSTALL_VERIFICATION.md](INSTALL_VERIFICATION.md); pre-release checkout on Ubuntu WSL | Verified |
 | Final release gates | WSL Ubuntu 26.04.1, CPython `3.12.16`: `ruff check .`, `ruff format --check .` (214 files), `mypy src` (139 files), `pytest -q -m "not network and not external_tool"` -> `950 passed, 1 deselected` | Verified |
 | Final `1.0.0` version bump and documentation | `pyproject.toml` (`1.0.0`, classifier `Development Status :: 5 - Production/Stable`), `src/reconforge/__init__.py` fallback, `packaging/man/reconforge.1`, plugin example, CLI doc example, README/AGENTS/ROADMAP; clean installs report `ReconForge 1.0.0` | Verified |
-| Wheel and source distribution build | `python -m build` (build `1.6.1`, setuptools `84.2.1`): `dist/reconforge-1.0.0-py3-none-any.whl` (363,629 bytes) and `dist/reconforge-1.0.0.tar.gz` (568,085 bytes); sdist inspected to include docs, scripts, examples/lab, tests, and man page | Verified |
+| Wheel and source distribution build | `python -m build` (build `1.6.1`, setuptools `84.2.1`): `dist/reconforge-1.0.0-py3-none-any.whl` and `dist/reconforge-1.0.0.tar.gz`; wheel metadata reports `Version: 1.0.0` and Production/Stable classifier; sdist inspected to include docs, scripts, examples/lab, tests, and man page | Verified |
 | Ubuntu install verification (venv and pipx) | [INSTALL_VERIFICATION.md](INSTALL_VERIFICATION.md); pre-release checkout plus final `1.0.0` wheel and sdist, each `scripts/verify_install.sh both` -> `installation verification passed (both)` with pipx `1.22.0`, CPython `3.12.16` | Verified |
 | Final release artifact install verification | `PACKAGE_SPEC=dist/reconforge-1.0.0-py3-none-any.whl` and `PACKAGE_SPEC=dist/reconforge-1.0.0.tar.gz` via `scripts/verify_install.sh both`; clean venv and isolated pipx checks passed for both (`ReconForge 1.0.0`, `doctor --no-tools`, package data, workspace and report smoke checks) | Verified on Ubuntu WSL; see [INSTALL_VERIFICATION.md](INSTALL_VERIFICATION.md) |
-| SBOM generation for release artifacts | Clean runtime-only venv with the `1.0.0` wheel and dependencies; `scripts/sbom.py --package reconforge --output dist/reconforge-1.0.0.cdx.json` wrote CycloneDX `1.5` JSON (12,980 bytes; `reconforge@1.0.0` application plus 30 runtime components; no missing-dependency stderr warnings; serial `urn:uuid:ff80397e-2d99-5133-97e0-7cf1a9b3d9bb`) | Verified |
+| SBOM generation for release artifacts | Clean runtime-only venv with the `1.0.0` wheel and dependencies; `scripts/sbom.py --package reconforge --output dist/reconforge-1.0.0.cdx.json` wrote CycloneDX `1.5` JSON (`reconforge@1.0.0` application plus 30 runtime components; no missing-dependency stderr warnings) | Verified |
 | Checksum manifest for release artifacts | `scripts/checksums.py dist` wrote 3 entries (wheel, SBOM, sdist); `scripts/checksums.py dist --check` verified 3 files; `(cd dist && sha256sum -c SHA256SUMS)` reported `OK` for all three | Verified |
 | Changelog and contribution guide | [CHANGELOG.md](../CHANGELOG.md), [CONTRIBUTING.md](../CONTRIBUTING.md) | Verified |
 | Issue templates and PR template | `.github/ISSUE_TEMPLATE/`, `.github/PULL_REQUEST_TEMPLATE.md` | Verified |
@@ -153,7 +153,8 @@ repository owner rather than opened as public issues.
 > in the source distribution, rerun `python -m build`, regenerate the SBOM and
 > `SHA256SUMS`, and rerun `scripts/verify_install.sh both` for the wheel and
 > source distribution after any final package-content commit before creating the
-> signed tag.
+> signed tag. Artifact byte sizes and digests therefore belong to the generated
+> `dist/` outputs, not to this document.
 
 ## Maintainer sign-off
 

@@ -1,0 +1,3 @@
+# Minimal wordlist for the loopback lab walkthrough.
+admin
+missing

@@ -1,0 +1,63 @@
+version: 1
+name: lab-walkthrough
+description: Bounded active and discovery walkthrough against the loopback lab.
+
+modules:
+  - active.ports
+  - active.services
+  - active.http
+  - active.headers
+  - active.tech
+  - active.methods
+  - active.crawl
+  - fuzz.discovery
+
+options:
+  active.ports:
+    ports: [8080]
+    max_hosts: 2
+    concurrency: 4
+    connect_timeout_s: 1.0
+  active.services:
+    ports: [8080]
+    max_hosts: 2
+    concurrency: 4
+    connect_timeout_s: 1.0
+    probe_tls: false
+  active.http:
+    max_hosts: 2
+    concurrency: 2
+    schemes: [http]
+    max_redirects: 2
+  active.headers:
+    max_urls: 10
+  active.tech:
+    max_urls: 10
+    concurrency: 2
+    fetch_html: true
+  active.methods:
+    methods: [OPTIONS]
+    max_urls: 10
+    concurrency: 2
+  active.crawl:
+    max_pages: 5
+    max_depth: 1
+    concurrency: 2
+  fuzz.discovery:
+    wordlist: examples/lab/paths.txt
+    include_bundled: false
+    max_candidates: 10
+    max_seeds: 1
+    concurrency: 2
+    baseline_samples: 2
+
+limits:
+  global_rps: 20
+  per_host_rps: 10
+  max_concurrency: 4
+  request_timeout_s: 2
+  max_redirects: 2
+  module_timeout_s: 60
+  retries: 0
+
+requires_authorization: true

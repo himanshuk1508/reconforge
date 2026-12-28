@@ -49,7 +49,7 @@ Required fields:
 | --- | --- | --- |
 | `api_version` | integer | Plugin API version. This build implements version `1`. |
 | `module_class` | string | Dotted Python identifier of the `BaseModule` subclass (class name, qualified name, or module-qualified name). |
-| `min_reconforge` | string | Minimum ReconForge core version, dotted numeric form such as `0.1.0`. |
+| `min_reconforge` | string | Minimum ReconForge core version, dotted numeric form such as `1.0.0`. |
 | `permissions` | list of strings | Declared capabilities. Allowed values: `network`, `filesystem`, `subprocess`. |
 | `author` | string | Non-empty author or maintainer name. |
 
@@ -133,7 +133,7 @@ class MyModule(BaseModule[MyConfig]):
     plugin_manifest = {
         "api_version": 1,
         "module_class": "MyModule",
-        "min_reconforge": "0.1.0",
+        "min_reconforge": "1.0.0",
         "permissions": [],
         "author": "Your Name",
     }

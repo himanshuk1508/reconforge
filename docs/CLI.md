@@ -254,7 +254,7 @@ reconforge scan --resume SCAN_ID [--authorized] [--allow-plugin NAME]...
 | Option | Meaning |
 | --- | --- |
 | `TARGET` | Domain or host to scan. Omit only when resuming. |
-| `--profile`, `-p` | Built-in profile name or a YAML profile path. Defaults to the configured profile (`safe` by default). |
+| `--profile`, `-p` | Built-in profile name or a YAML profile path. Defaults to the configured profile (`safe` by default). A relative path resolves against the configuration directory (`reconforge config paths`); use an absolute path for a file elsewhere. |
 | `--module`, `-m` | Run only this module slug. Repeat for several modules. |
 | `--authorized` | Confirm written authorization for modules that require it. |
 | `--resume` | Resume an interrupted scan by id instead of starting a new one. |

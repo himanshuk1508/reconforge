@@ -376,6 +376,22 @@ A change is done only when all of the following are true:
   `packaging/man/reconforge.1`, Bash/Zsh/Fish completions, `MANIFEST.in`, and
   `docs/PACKAGING.md`. New docs include `docs/PLUGINS.md`. Verified on WSL
   Ubuntu with Python 3.12.16.
+- **Phase 10 (release preparation complete; final release actions pending):**
+  version `1.0.0` with the frozen 1.x public API and migration notes
+  (`docs/API.md`, `docs/MIGRATION.md`); completed CLI, configuration, module,
+  and plugin documentation; a worked loopback-only lab walkthrough in
+  `examples/lab/` and `docs/LAB_WALKTHROUGH.md`; a 1.0 security review with
+  fixes and residual risks in `docs/SECURITY_REVIEW.md`; reproducible workspace
+  benchmarks in `scripts/benchmark.py` with recorded results in
+  `docs/PERFORMANCE.md`; release tooling in `scripts/verify_install.sh`,
+  `scripts/sbom.py`, and `scripts/checksums.py`; clean-install verification
+  matrix in `docs/INSTALL_VERIFICATION.md`; release runbook and sign-off matrix
+  in `docs/RELEASE.md`; plus `CHANGELOG.md`, `CONTRIBUTING.md`, security policy
+  files, and issue/PR templates. Verified on WSL Ubuntu with Python 3.12.16.
+  Still pending (not completed, do not claim otherwise): clean-install
+  verification on Kali, Debian, and Parrot; the hosted private
+  security-reporting channel and advisory URL; the signed `v1.0.0` release tag;
+  and final maintainer release sign-off. See `docs/RELEASE.md`.
 - Deferred and not implemented: `workspace export`, POSIX signal wiring,
   standalone subcommand groups (`passive`, `active`, `subdomains`, `osint`,
   `fuzz`), standalone subdomain permutation/validation modules and shard-level

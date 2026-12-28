@@ -11,14 +11,16 @@ ReconForge itself.
 
 | Version | Status | Security support |
 | --- | --- | --- |
-| `1.0.x` (pre-release) | Development | Best effort until `1.0.0` is tagged |
+| `1.0.x` | Current stable release line | Security fixes applied to the latest `1.0.x` release |
 | `0.1.x` | Unreleased development snapshot | Not supported |
 | `< 0.1` | Does not exist | Not applicable |
 
-No public release has been tagged yet. This table will be updated at the first
-tagged release. Security fixes are applied to the latest release line; older
-lines may be asked to upgrade. See [SECURITY_REVIEW.md](SECURITY_REVIEW.md) for
-the pre-1.0 review and its documented residual risks.
+ReconForge `1.0.0` is the first stable release. The release tree is prepared,
+but the signed `v1.0.0` tag and public hosting are maintainer actions still
+recorded as pending in [RELEASE.md](RELEASE.md). Security fixes are applied to
+the latest release line; older lines may be asked to upgrade. See
+[SECURITY_REVIEW.md](SECURITY_REVIEW.md) for the 1.0 review and its documented
+residual risks.
 
 ---
 

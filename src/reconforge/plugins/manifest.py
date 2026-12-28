@@ -60,7 +60,7 @@ def parse_version(value: str) -> tuple[int, ...]:
     if not _VERSION_RE.match(stripped):
         raise PluginError(
             f"invalid plugin version: {value!r}",
-            detail="use up to four dot-separated integers such as 0.1.0",
+            detail="use up to four dot-separated integers such as 1.0.0",
         )
     return tuple(int(part) for part in stripped.split("."))
 

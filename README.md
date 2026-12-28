@@ -12,7 +12,8 @@ ReconForge is free and open source. It requires no paid subscriptions, no cloud
 account, and no proprietary services. Optional integrations with well-known
 reconnaissance tools are supported but never mandatory.
 
-> **Project status: Phase 9 — integrations, plugins, and hardening (complete).**
+> **Project status: Release 1.0 — Phase 10 release preparation (complete; final
+> release actions pending).**
 > Phase 1 delivered configuration, logging, scope enforcement, the shared
 > HTTP/DNS layer, domain models, and the `version`, `doctor`, and `config`
 > commands. Phase 2 added SQLite storage with migrations, workspaces, profile
@@ -72,8 +73,17 @@ reconnaissance tools are supported but never mandatory.
 > a `doctor --tools` capability matrix, opt-in plugin loading with manifest,
 > entry-point discovery, distribution digest allowlisting, API-version and
 > contract checks, audit records, and packaging assets (man page, shell
-> completions, and distro notes). `workspace export` and PDF reporting remain
-> deferred; see [docs/ROADMAP.md](docs/ROADMAP.md).
+> completions, and distro notes). Phase 10 completes release preparation:
+> frozen 1.x API and migration notes, complete CLI/configuration/module/plugin
+> documentation, a worked local-lab walkthrough, a security review with fixes
+> and documented residual risks, reproducible workspace benchmarks, release
+> tooling for SBOMs/checksums/clean-install verification, version `1.0.0`,
+> changelog, contributor guide, and issue/PR templates. Cross-distribution
+> install verification on Kali, Debian, and Parrot, the hosted private
+> security-reporting channel, the signed `v1.0.0` tag, and maintainer release
+> sign-off are still pending; see [docs/RELEASE.md](docs/RELEASE.md).
+> `workspace export` and PDF reporting remain deferred; see
+> [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What works today
 
@@ -193,7 +203,7 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the full security model.
 
 ---
 
-## Planned capabilities
+## Capability status
 
 | Area | Capabilities | Status |
 | --- | --- | --- |
@@ -213,11 +223,14 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the full security model.
 | Integrations | shared bounded runner, adapters for Subfinder, Amass, HTTPX, Nmap, Naabu, FFUF, Nuclei, and `doctor --tools` capability matrix | Phase 9 complete |
 | Plugins | disabled-by-default entry-point discovery, manifest and API checks, distribution digest allowlisting, one-run `--allow-plugin`, audit events | Phase 9 complete |
 | Packaging | man page, Bash/Zsh/Fish completions, distro install notes, sdist manifest | Phase 9 complete |
+| Release 1.0 | frozen 1.x API and migration notes, complete CLI/config/module/plugin docs, worked local-lab walkthrough, security review with fixes, reproducible benchmarks, SBOM/checksum/install-verification tooling, changelog, contributor guide, issue and PR templates, version `1.0.0` | Phase 10 preparation complete; Kali/Debian/Parrot install verification, signed `v1.0.0` tag, hosted private security channel, and maintainer sign-off pending |
 
 The foundation, storage, passive-recon, subdomain, active-recon,
 TCP port-scanning, `fuzz`, OSINT, vulnerability-intelligence, reporting,
-integration, plugin, and packaging rows are implemented. Backlog and planned
-rows above are not feature claims.
+integration, plugin, packaging, and release-preparation rows are implemented.
+Backlog and planned rows above are not feature claims. Final release actions
+that require other environments or maintainer credentials remain explicitly
+pending in [docs/RELEASE.md](docs/RELEASE.md).
 
 ---
 
@@ -329,6 +342,17 @@ Screenshots stay disabled until `browser.enabled: true` (or
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Phased delivery plan and exit criteria |
 | [docs/SECURITY.md](docs/SECURITY.md) | Threat model, scope enforcement, reporting policy |
 | [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md) | Dependency licences and third-party tool notes |
+| [docs/API.md](docs/API.md) | Frozen 1.x public API contract |
+| [docs/MIGRATION.md](docs/MIGRATION.md) | Migration notes for the 1.0.0 release |
+| [docs/MODULES.md](docs/MODULES.md) | Built-in module catalogue, dependencies, and config |
+| [docs/PLUGINS.md](docs/PLUGINS.md) | Plugin manifests, trust, and loading behaviour |
+| [docs/LAB_WALKTHROUGH.md](docs/LAB_WALKTHROUGH.md) | Worked loopback-only local lab walkthrough |
+| [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md) | 1.0 security review findings and residual risks |
+| [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | Reproducible benchmark methodology and recorded results |
+| [docs/INSTALL_VERIFICATION.md](docs/INSTALL_VERIFICATION.md) | Linux clean-install verification matrix |
+| [docs/RELEASE.md](docs/RELEASE.md) | Release runbook, checklist, and sign-off record |
+| [CHANGELOG.md](CHANGELOG.md) | Notable changes by release |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Development setup, quality gates, and contribution process |
 | [AGENTS.md](AGENTS.md) | Contributor and AI-agent working rules |
 
 ---
@@ -351,9 +375,12 @@ tests are opt-in.
 ## Contributing
 
 Contributions are welcome. Please read
-[AGENTS.md](AGENTS.md) and [docs/SECURITY.md](docs/SECURITY.md) first. Every pull
-request must include tests and documentation, and must not include exploitation
-or credential-attack functionality.
+[CONTRIBUTING.md](CONTRIBUTING.md), [AGENTS.md](AGENTS.md), and
+[docs/SECURITY.md](docs/SECURITY.md) first. Every pull request must include
+tests and documentation, and must not include exploitation or credential-attack
+functionality. Security vulnerabilities must not be reported in public issues;
+see [docs/SECURITY.md](docs/SECURITY.md) for the current private reporting
+status.
 
 ---
 

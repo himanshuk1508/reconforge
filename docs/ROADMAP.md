@@ -439,6 +439,35 @@ Deliverables:
 high-severity security defects; documented scope semantics match behaviour;
 release checklist signed off.
 
+**Status:** release preparation complete; final release actions pending.
+Completed and verified locally on WSL Ubuntu with Python 3.12.16:
+
+- [x] Public 1.x API freeze, migration notes, and complete CLI, configuration,
+  module, and plugin documentation ([API.md](API.md), [MIGRATION.md](MIGRATION.md),
+  [CLI.md](CLI.md), [CONFIGURATION.md](CONFIGURATION.md), [MODULES.md](MODULES.md),
+  [PLUGINS.md](PLUGINS.md)).
+- [x] Worked loopback-only lab walkthrough ([LAB_WALKTHROUGH.md](LAB_WALKTHROUGH.md),
+  `examples/lab/`).
+- [x] Security review of scope enforcement, subprocess handling, and report
+  output with fixes and documented residual risks
+  ([SECURITY_REVIEW.md](SECURITY_REVIEW.md)).
+- [x] Reproducible workspace benchmarks and recorded results
+  ([PERFORMANCE.md](PERFORMANCE.md), `scripts/benchmark.py`).
+- [x] Version `1.0.0` bump, release tooling for SBOMs, checksums, and clean-install
+  verification, changelog, contributor guide, issue templates, and release
+  runbook ([RELEASE.md](RELEASE.md)).
+- [x] Ubuntu clean-install verification (venv and pipx) on WSL;
+
+Remaining release actions, intentionally not marked complete:
+
+- [ ] Clean-install verification on Kali, Debian, and Parrot (unavailable in the
+  development environment).
+- [ ] Hosted private security-reporting channel enabled and published.
+- [ ] Signed `v1.0.0` tag created by the maintainer.
+- [ ] Final maintainer release sign-off.
+
+See [RELEASE.md](RELEASE.md) for the authoritative evidence and sign-off matrix.
+
 ---
 
 ## Deferred / explicitly out of scope
